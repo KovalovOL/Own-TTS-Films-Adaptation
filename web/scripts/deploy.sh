@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and (re)start everything on the server. Run there from anywhere: /opt/own-tts/dubbing/scripts/deploy.sh
+# Build and (re)start everything on the server. Run there from anywhere: /opt/own-tts/web/scripts/deploy.sh
 # Only images whose inputs changed are rebuilt (BuildKit layer cache); unchanged containers keep running.
 set -eu
 cd "$(dirname "$0")/.."

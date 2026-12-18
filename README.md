@@ -17,12 +17,12 @@ cp .env.example .env
 ```
 
 Put your keys into `OPENAI_API_KEY` (and optionally `GROQ_API_KEY`) in `.env`. The models and their order are in
-`dubbing/services/localize/dub_localize/ai/profiles.toml`.
+`web/services/localize/dub_localize/ai/profiles.toml`.
 
 ## 2. Start the infrastructure, the web page and the light workers
 
 ```bash
-cd dubbing
+cd web
 docker compose up -d --build        # postgres, s3, web, media, localize
 ```
 
@@ -36,12 +36,12 @@ The heavy workers need different torch versions, so each one gets its own enviro
 ```bash
 # app: no torch (scripts, seeding the model registry)
 uv venv .runtime/app --python 3.14
-uv pip install --python .runtime/app -e dubbing/dubcore
+uv pip install --python .runtime/app -e web/dubcore
 
 # separate: Demucs, Bandit v2, DeepFilterNet (torch 2.2)
 uv venv .runtime/enhance --python 3.11
 uv pip install --python .runtime/enhance torch==2.2.2 torchaudio==2.2.2 "numpy<2" demucs==4.1.0 deepfilternet==0.5.6 \
-    librosa==0.10.2.post1 soundfile -e dubbing/dubcore -e dubbing/services/separate
+    librosa==0.10.2.post1 soundfile -e web/dubcore -e web/services/separate
 git clone https://github.com/kwatcharasupat/bandit-v2 .runtime/src/bandit-v2
 git -C .runtime/src/bandit-v2 checkout d5563d9031e95fdaa3e5a73d5020b9a0df61adb6
 
@@ -49,14 +49,14 @@ git -C .runtime/src/bandit-v2 checkout d5563d9031e95fdaa3e5a73d5020b9a0df61adb6
 uv venv .runtime/label --python 3.11
 uv pip install --python .runtime/label torch==2.11.0 torchaudio==2.11.0 "numpy<2" transformers==5.23.0 librosa==0.11.0 \
     silero-vad==6.3 funasr==1.4.29 speechbrain==1.1.1 scikit-learn soundfile huggingface-hub faster-whisper==1.2.1 mlx-whisper \
-    -e dubbing/dubcore -e dubbing/services/analyze -e dubbing/services/enhance
+    -e web/dubcore -e web/services/analyze -e web/services/enhance
 
 # tts: Holos (torch 2.11)
 uv venv .runtime/holos --python 3.14
 uv pip install --python .runtime/holos torch==2.11.0 torchaudio==2.11.0 holos-tts==0.4 stanza==1.15.1 librosa==0.11.0 soundfile \
     https://github.com/patriotyk/ipa-uk/archive/3faf05ec50fd4880965b6c76f8e479a4f82117f5.zip \
     https://github.com/patriotyk/ukrainian-word-stress/archive/d5b37ea0abe9711930d9c3b0b13edec5a0675512.zip \
-    -e dubbing/dubcore -e dubbing/services/tts
+    -e web/dubcore -e web/services/tts
 ```
 
 ## 4. Put the models and voices into the model registry (once)
@@ -73,26 +73,26 @@ Engine weights go to `.runtime/models/`:
 - `.runtime/models/bandit-v2/checkpoint-multi.ckpt` from https://zenodo.org/records/12701995
 
 Voices are reference recordings of real people. Use only voices whose owners have agreed. Put them where
-`dubbing/scripts/seed_models.py` expects them (or edit the script), then publish everything into the registry:
+`web/scripts/seed_models.py` expects them (or edit the script), then publish everything into the registry:
 
 ```bash
-.runtime/app/bin/python dubbing/scripts/seed_models.py
+.runtime/app/bin/python web/scripts/seed_models.py
 ```
 
 ## 5. Start the heavy workers
 
 ```bash
-dubbing/scripts/workers.sh start
+web/scripts/workers.sh start
 ```
 
 When idle, they hold ~150–230 MB of RAM each and use no CPU. Other commands:
 
 ```bash
-dubbing/scripts/workers.sh status
+web/scripts/workers.sh status
 ```
 
 ```bash
-dubbing/scripts/workers.sh stop
+web/scripts/workers.sh stop
 ```
 
 Logs are in `.runtime/workers/<service>.log` and on the web page.
@@ -108,7 +108,7 @@ can be changed per job and re-run only the steps they affect.
 Run everything in Docker. The heavy workers run in containers with GPU access:
 
 ```bash
-cd dubbing
+cd web
 TORCH_INDEX=https://download.pytorch.org/whl/cu126 docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile workers up -d --build
 ```
 
@@ -121,20 +121,20 @@ Traefik must run with the external network `traefik-public` and the entrypoint `
 
 1. `/opt/own-tts/.env`: `OPENAI_API_KEY`, `GROQ_API_KEY`, `DUB_HOST` (the domain; default `filmtts.online`),
    `DUB_DB_PASSWORD`, `DUB_S3_SECRET_KEY` (random strings). The variables are
-   described at the top of `dubbing/docker-compose.server.yml`.
+   described at the top of `web/docker-compose.server.yml`.
 2. `/opt/own-tts/models/`: `engines/holos/`, `engines/bandit-v2/` (as in step 4), `voices/vitovska/<emotion>.wav`,
    `voices/stupka/neutral.wav`.
 3. Build and start, then publish the models into the registry once:
 
    ```bash
-   /opt/own-tts/dubbing/scripts/deploy.sh
+   /opt/own-tts/web/scripts/deploy.sh
    ```
 
    ```bash
-   cd /opt/own-tts/dubbing && docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.server.yml run --rm seed
+   cd /opt/own-tts/web && docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.server.yml run --rm seed
    ```
 
-4. Automatic deploy: `.github/workflows/deploy.yml` runs on every push to `main` that changes `dubbing/`. Add two
+4. Automatic deploy: `.github/workflows/deploy.yml` runs on every push to `main` that changes `web/`. Add two
    repository secrets: `DEPLOY_HOST` (`root@<server ip>`) and `DEPLOY_SSH_KEY` (a private key whose public half is in
    the server's `~/.ssh/authorized_keys`).
 

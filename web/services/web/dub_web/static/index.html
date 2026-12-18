@@ -437,7 +437,7 @@ function paintJob() {
 
   let alert = "";
   if (j.state === "failed") alert = `<div class="callout red"><span class="ico">⛔</span><div><b>Етап завершився помилкою.</b> Відкрийте його нижче, щоб побачити деталі, і натисніть «Перезапустити».<div class="small muted" style="margin-top:4px">${esc(j.error || "")}</div></div></div>`;
-  else if (v.waiting_for_workers?.length) alert = `<div class="callout yellow"><span class="ico">⏸</span><div><b>Немає запущеного воркера: ${v.waiting_for_workers.map(s => esc(SERVICE_UK[s] || s)).join(", ")}.</b> Завдання чекає. Запустіть воркери командою <code>dubbing/scripts/workers.sh start</code> — у простої вони майже не займають ресурсів.</div></div>`;
+  else if (v.waiting_for_workers?.length) alert = `<div class="callout yellow"><span class="ico">⏸</span><div><b>Немає запущеного воркера: ${v.waiting_for_workers.map(s => esc(SERVICE_UK[s] || s)).join(", ")}.</b> Завдання чекає. Запустіть воркери командою <code>web/scripts/workers.sh start</code> — у простої вони майже не займають ресурсів.</div></div>`;
   setHTML($("#j-alert"), alert);
   // a running job shows its steps first; a finished one shows the result, the actors and the lines first
   $("#j-steps-wrap").style.order = j.state === "done" ? 4 : 0;
@@ -950,7 +950,7 @@ function pageWorkers() {
   $("#page").innerHTML = `<div class="page-icon">⚙️</div><h1>Воркери</h1>
     <div class="callout"><span class="ico">💡</span><div>Важкі воркери (розділення звуку, аналіз, озвучка, покращення голосу) працюють прямо на Mac, щоб використовувати Apple GPU — Docker на macOS його не бачить.
       У простої кожен займає ~150–200 МБ пам'яті й не навантажує процесор: моделі завантажуються лише на час етапу, і одночасно виконується тільки один важкий етап.
-      <div style="margin-top:6px"><code>dubbing/scripts/workers.sh start</code> — запустити · <code>stop</code> — зупинити · <code>status</code> — стан</div></div></div>
+      <div style="margin-top:6px"><code>web/scripts/workers.sh start</code> — запустити · <code>stop</code> — зупинити · <code>status</code> — стан</div></div></div>
     <div id="wlist"></div>`;
 }
 

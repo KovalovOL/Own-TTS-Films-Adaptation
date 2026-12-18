@@ -6,7 +6,7 @@ A film fragment (English, ≤ 60 s in test mode) in, a video dubbed in Ukrainian
 ## Layout
 
 ```
-dubbing/
+web/
   dubcore/                 shared library of every service
     hardware.py            what CPU/GPU is there, which device each model runs on, load limits
     pipeline.py            the steps, their dependencies and services (edit here to change the pipeline)
@@ -42,12 +42,12 @@ dubbing/
 ## Run on a Mac (development)
 
 ```bash
-cd dubbing && docker compose up -d                 # postgres, s3, web, media, localize
-.runtime/app/bin/python dubbing/scripts/seed_models.py   # once: voices + Holos + Bandit weights into the registry
-dubbing/scripts/run-native.sh separate             # each in its own terminal (or background)
-dubbing/scripts/run-native.sh analyze
-dubbing/scripts/run-native.sh tts
-dubbing/scripts/run-native.sh enhance
+cd web && docker compose up -d                 # postgres, s3, web, media, localize
+.runtime/app/bin/python web/scripts/seed_models.py   # once: voices + Holos + Bandit weights into the registry
+web/scripts/run-native.sh separate             # each in its own terminal (or background)
+web/scripts/run-native.sh analyze
+web/scripts/run-native.sh tts
+web/scripts/run-native.sh enhance
 open http://localhost:8000                          # web page; "New job" uploads a clip
 ```
 

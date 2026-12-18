@@ -7,7 +7,7 @@ name: Deploy
 on:
   push:
     branches: [main]
-    paths: ["dubbing/**", ".github/workflows/deploy.yml"]
+    paths: ["web/**", ".github/workflows/deploy.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -48,4 +48,4 @@ jobs:
 
       - name: Build and restart
         if: steps.cfg.outputs.ok == '1'
-        run: ssh "${{ secrets.DEPLOY_HOST }}" /opt/own-tts/dubbing/scripts/deploy.sh
+        run: ssh "${{ secrets.DEPLOY_HOST }}" /opt/own-tts/web/scripts/deploy.sh

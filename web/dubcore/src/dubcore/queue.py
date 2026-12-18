@@ -25,7 +25,11 @@ def connect(url: str) -> psycopg.Connection:
 
 
 def migrate(conn) -> None:
-    conn.execute(resources.files("dubcore").joinpath("schema.sql").read_text())
+    """Apply schema.sql. Services start together, so one at a time (a transaction-level advisory lock):
+    concurrent runs of the same DDL/backfill deadlock each other."""
+    with conn.transaction():
+        conn.execute("select pg_advisory_xact_lock(hashtext('dubcore.migrate'))")
+        conn.execute(resources.files("dubcore").joinpath("schema.sql").read_text())
 
 
 def create_job(conn, name: str, clip_s: float | None, settings: dict, job_id: str | None = None) -> str:

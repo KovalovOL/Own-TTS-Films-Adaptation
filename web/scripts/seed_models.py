@@ -1,6 +1,6 @@
 """Publish the voices and engine weights this project already has into the model registry (models bucket).
 
-  .runtime/app/bin/python dubbing/scripts/seed_models.py        (infra up; uses DUB_* settings, defaults = localhost)
+  .runtime/app/bin/python web/scripts/seed_models.py        (infra up; uses DUB_* settings, defaults = localhost)
 
 On a server: put the files under one folder and set DUB_SEED_DIR (see docker-compose.server.yml, service `seed`):
   engines/holos/  engines/bandit-v2/  voices/vitovska/<emotion>.wav  voices/stupka/neutral.wav

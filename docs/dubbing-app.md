@@ -200,9 +200,9 @@ models/
 
 ## 10. Implementation status (2026-12-17)
 
-Built in `dubbing/` (how to run: `dubbing/README.md`). Changes against the plan above:
+Built in `web/` (how to run: `web/README.md`). Changes against the plan above:
 
-- **Transport**: files through S3, state and queue in Postgres; no RabbitMQ (reasons in `dubbing/README.md`).
+- **Transport**: files through S3, state and queue in Postgres; no RabbitMQ (reasons in `web/README.md`).
 - **S3 server**: SeaweedFS instead of MinIO (MinIO no longer publishes free images). Code uses any S3.
 - **Load limits** after the laptop froze in the first run: one heavy step per machine (Postgres advisory lock),
   models freed after each step (and inside analyze after each model), torch threads on Apple silicon = P-cores − 1

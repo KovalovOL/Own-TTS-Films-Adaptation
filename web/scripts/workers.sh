@@ -12,7 +12,7 @@ alive() { [ -f "$DIR/$1.pid" ] && kill -0 "$(cat "$DIR/$1.pid")" 2>/dev/null; }
 
 start() {
   if alive "$1"; then echo "$1: already running (pid $(cat "$DIR/$1.pid"))"; return; fi
-  nohup "$ROOT/dubbing/scripts/run-native.sh" "$1" >> "$DIR/$1.log" 2>&1 &
+  nohup "$ROOT/web/scripts/run-native.sh" "$1" >> "$DIR/$1.log" 2>&1 &
   echo $! > "$DIR/$1.pid"; echo "$1: started (pid $!)"
 }
 

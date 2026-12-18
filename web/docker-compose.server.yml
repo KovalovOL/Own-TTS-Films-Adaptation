@@ -1,6 +1,6 @@
 # Overlay for a CPU-only Linux server behind Traefik (network `traefik-public`, entrypoint `websecure`).
 #
-#   cd /opt/own-tts/dubbing
+#   cd /opt/own-tts/web
 #   docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.server.yml --profile workers up -d --build
 #
 # Settings come from /opt/own-tts/.env (next to this folder, never committed):
