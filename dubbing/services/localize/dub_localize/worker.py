@@ -64,7 +64,7 @@ def step_localize(ctx: StepContext) -> str:
     ctx.save_json("loc/uk.v1.json", doc)
     bad = sum(r["status"] == "needs_review" for r in rows)
     ctx.save_json("loc/report.json", {"calls": loc.calls, "needs_review": bad})
-    return f"{len(rows)} lines, {bad} need review, {len(loc.calls)} model calls"
+    return f"{len(rows)} lines, {bad} need review, {len(loc.calls)} model calls" + _cost(loc)
 
 
 def rewrite_selected(ctx: StepContext, req: dict) -> str:
@@ -120,7 +120,12 @@ def rewrite_selected(ctx: StepContext, req: dict) -> str:
     ctx.save_json("loc/refit.json", {"changed": changed, "picked": ids, "kept": kept, "calls": loc.calls})
     ctx.save_json("loc/rewrite_request.json", {"ids": [], "done": ids, "note": note})  # consumed
     return f"rewrote {len(changed)} of {len(ids)} picked lines" + \
-        (f"; kept {', '.join(k['id'] for k in kept)} (no valid rewrite)" if kept else "")
+        (f"; kept {', '.join(k['id'] for k in kept)} (no valid rewrite)" if kept else "") + _cost(loc)
+
+
+def _cost(loc) -> str:
+    c = loc.cost()
+    return f" · {loc.llms[0].name} ≈ ${c:.4f}" if c else ""
 
 
 def judge(scene, slot: dict, l: dict, n: dict, way: str) -> tuple[str, str]:
@@ -193,7 +198,7 @@ def step_refit(ctx: StepContext) -> str:
         changed.append(l["id"])
     ctx.save_json("loc/uk.json", doc)
     ctx.save_json("loc/refit.json", {"changed": changed, "asked": {i: t for i, (t, _) in targets.items()}, "calls": loc.calls})
-    return f"{len(targets)} lines too long; rewrote {len(changed)} lines ({len(set(changed) & set(targets))} of them)"
+    return f"{len(targets)} lines too long; rewrote {len(changed)} lines ({len(set(changed) & set(targets))} of them)" + _cost(loc)
 
 
 class LocalizeWorker(Worker):

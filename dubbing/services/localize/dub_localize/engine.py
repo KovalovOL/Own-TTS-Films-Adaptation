@@ -103,6 +103,9 @@ class Localizer:
         self.invalid_retries = invalid_retries
         self.calls: list[dict] = []   # every request, for loc/report.json
 
+    def cost(self) -> float:
+        return sum(c.get("cost_usd") or 0 for c in self.calls)
+
     def ask(self, system: str, user: str, want_ids: set[str], extra_ok: bool = False) -> dict[str, dict]:
         """Send to the first model that answers with valid JSON; returns id -> {uk, emotion}."""
         errors = []
@@ -116,7 +119,11 @@ class Localizer:
                     break  # API error: next model
                 rows = (r.data or {}).get("lines")
                 got = {str(x.get("id")): x for x in rows if isinstance(x, dict)} if isinstance(rows, list) else {}
+                pr = llm.profile
+                cost = ((r.usage.get("prompt_tokens") or 0) * pr.price_in +
+                        (r.usage.get("completion_tokens") or 0) * pr.price_out) / 1e6
                 self.calls.append({"profile": r.profile, "model": r.model, "latency_s": r.latency_s, "usage": r.usage,
+                                   "cost_usd": round(cost, 5),
                                    "valid_json": r.data is not None, "ids_returned": len(got),
                                    "ids_missing": sorted(want_ids - set(got))})
                 if got and want_ids <= set(got):
@@ -181,10 +188,16 @@ class Localizer:
                          "max_syllables": p.get("max_syllables") or sl["max_syllables"],
                          **({"request": p["request"]} if p.get("request") else {}),
                          **({"rejected": p["rejected"]} if p.get("rejected") else {})})
-        got = self.ask(render("rewrite.system", **c),
-                       render("rewrite.user", **c, script=scene.script(current),
-                              picked_json=json.dumps(rows, ensure_ascii=False, indent=1)),
-                       set(picks))
+        # ~250 output tokens per line (3 variants): split so one answer fits the first model's output cap
+        # (Groq's free tier: 1000 tokens), otherwise the JSON is cut off and the answer is invalid
+        per = max(3, self.llms[0].profile.max_tokens // 250)
+        got = {}
+        for k in range(0, len(rows), per):
+            part = rows[k:k + per]
+            got.update(self.ask(render("rewrite.system", **c),
+                                render("rewrite.user", **c, script=scene.script(current),
+                                       picked_json=json.dumps(part, ensure_ascii=False, indent=1)),
+                                {r["id"] for r in part}))
         out = {}
         for i, x in got.items():
             vs = x.get("variants") if isinstance(x.get("variants"), list) else [x]  # tolerate a single {uk}

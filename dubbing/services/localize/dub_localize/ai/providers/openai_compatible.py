@@ -23,7 +23,7 @@ class OpenAICompatibleLLM(LLM):
         key = os.environ.get(p.api_key_env, "") if p.api_key_env else ""
         if p.api_key_env and not key:
             raise LLMError(f"{p.name}: environment variable {p.api_key_env} is not set")
-        body = {"model": p.model, "temperature": p.temperature, "max_tokens": p.max_tokens,
+        body = {"model": p.model, "temperature": p.temperature, p.max_tokens_param: p.max_tokens,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}], **p.extra}
         if p.json_mode == "json_object":
             body["response_format"] = {"type": "json_object"}

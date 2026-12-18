@@ -7,7 +7,8 @@ Upload an English film clip (up to 1 minute) and get a Ukrainian dub in voices f
 - macOS on Apple silicon (heavy workers run natively and use the Apple GPU) or Linux with an NVIDIA GPU
 - Docker with Docker Compose
 - [uv](https://docs.astral.sh/uv/), ffmpeg (`brew install uv ffmpeg`), git
-- A Groq API key: https://console.groq.com/keys
+- An OpenAI API key (https://platform.openai.com/api-keys) for localization; optionally a Groq key
+  (https://console.groq.com/keys) as a free fallback
 
 ## 1. Configure
 
@@ -15,7 +16,8 @@ Upload an English film clip (up to 1 minute) and get a Ukrainian dub in voices f
 cp .env.example .env
 ```
 
-Put your key into `GROQ_API_KEY` in `.env`.
+Put your keys into `OPENAI_API_KEY` (and optionally `GROQ_API_KEY`) in `.env`. The models and their order are in
+`dubbing/services/localize/dub_localize/ai/profiles.toml`.
 
 ## 2. Start the infrastructure, the web page and the light workers
 

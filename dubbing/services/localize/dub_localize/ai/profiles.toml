@@ -3,8 +3,10 @@
 # extra = fields sent as-is in the request body.
 
 [chain]
-main = "groq-qwen3.8-27b"
-fallbacks = ["groq-gpt-oss-120b"]
+# Tested 2026-12-18 on the nold clip, "rewrite all 16 lines to fit": gpt-5.4-mini gave a usable variant for
+# 13 of 16, gpt-6-luna for 9 (it adds invented details to lengthen); Groq's free tier fails on large requests.
+main = "openai-gpt-5.4-mini"
+fallbacks = ["openai-gpt-6-luna", "groq-qwen3.8-27b"]
 
 [profiles."groq-qwen3.8-27b"]
 # Tested 2026-12-17 on the nold clip: natural spoken Ukrainian, right verb gender when the speaker is given,
@@ -28,6 +30,35 @@ model = "openai/gpt-oss-120b"
 temperature = 0.3
 json_mode = "none"
 extra = { reasoning_effort = "medium" }
+
+[profiles.openai-gpt-6-luna]
+# OpenAI's cheapest model ($0.10 in / $0.50 out per 1M tokens, Dec 2026). No hidden reasoning (reasoning_effort
+# "none"), which is also what allows temperature. A whole scene ~5k tokens in, ~1k out ≈ $0.001.
+provider = "openai_compatible"
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+model = "gpt-6-luna"
+price_in = 0.10
+price_out = 0.50
+temperature = 0.4
+json_mode = "json_object"
+max_tokens = 8000
+max_tokens_param = "max_completion_tokens"
+extra = { reasoning_effort = "none" }
+
+[profiles."openai-gpt-5.4-mini"]
+# The default. $0.75 in / $4.50 out per 1M tokens: a 1-minute scene ≈ $0.01 per request (~4k in, ~1k out).
+provider = "openai_compatible"
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+model = "gpt-5.4-mini"
+price_in = 0.75
+price_out = 4.50
+temperature = 0.4
+json_mode = "json_object"
+max_tokens = 8000
+max_tokens_param = "max_completion_tokens"
+extra = { reasoning_effort = "none" }
 
 [profiles.local-ollama]
 # Example: a model on your own machine (ollama serve). Not in the chain.

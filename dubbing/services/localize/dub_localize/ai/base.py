@@ -17,6 +17,9 @@ class Profile:
     api_key_env: str = ""
     temperature: float = 0.3
     max_tokens: int = 8192
+    max_tokens_param: str = "max_tokens"  # OpenAI's newer models take "max_completion_tokens"
+    price_in: float = 0.0    # USD per 1M input tokens, for the cost shown in the logs (0 = free / unknown)
+    price_out: float = 0.0   # USD per 1M output tokens
     json_mode: str = "json_object"      # json_object | none
     timeout_s: float = 120
     extra: dict = field(default_factory=dict)  # sent as-is in the request body (e.g. reasoning_effort)
