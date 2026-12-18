@@ -1,0 +1,59 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# environments, models and third-party sources (GBs, rebuilt locally)
+.venv/
+venv/
+.runtime/
+.mimvox-source/
+
+# data: actors' voice recordings, datasets, film clips, generated audio/video
+data/
+samples/
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.aac
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+
+# model weights
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+
+# python build/cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# temporary and local files
+*.log
+*.tmp
+*.swp
+*~
+tmp/
+.cache/
+dub-work/
+dub-storage/
+
+# editors / OS / local agent settings
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

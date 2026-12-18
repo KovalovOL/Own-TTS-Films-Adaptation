@@ -1,0 +1,37 @@
+# Localization models. Pick one per job (settings.loc_profile), per deployment (LOC_PROFILE env) or change [chain].
+# provider = the class in ai/providers/ (openai_compatible covers Groq, OpenRouter, OpenAI, vLLM, Ollama).
+# extra = fields sent as-is in the request body.
+
+[chain]
+main = "groq-qwen3.8-27b"
+fallbacks = ["groq-gpt-oss-120b"]
+
+[profiles."groq-qwen3.8-27b"]
+# Tested 2026-12-17 on the nold clip: natural spoken Ukrainian, right verb gender when the speaker is given,
+# ~2 s per scene; 2-4 of 26 lines over the syllable budget (fixed by the revise loop).
+provider = "openai_compatible"
+base_url = "https://api.groq.com/openai/v1"
+api_key_env = "GROQ_API_KEY"
+model = "qwen/qwen3.8-27b"
+temperature = 0.3
+json_mode = "json_object"
+max_tokens = 1000  # Groq free tier: 1000 output tokens/min; a larger cap is refused as "request too large"
+# no hidden reasoning: translation does not need it, and on Groq's free tier output is capped at 1000 tokens/min
+extra = { reasoning_effort = "none" }
+
+[profiles.groq-gpt-oss-120b]
+# Same test: invalid JSON in JSON mode; works only with json_mode = "none". Fallback only.
+provider = "openai_compatible"
+base_url = "https://api.groq.com/openai/v1"
+api_key_env = "GROQ_API_KEY"
+model = "openai/gpt-oss-120b"
+temperature = 0.3
+json_mode = "none"
+extra = { reasoning_effort = "medium" }
+
+[profiles.local-ollama]
+# Example: a model on your own machine (ollama serve). Not in the chain.
+provider = "openai_compatible"
+base_url = "http://localhost:11434/v1"
+model = "qwen3:14b"
+json_mode = "json_object"

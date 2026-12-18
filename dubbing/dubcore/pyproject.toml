@@ -1,0 +1,16 @@
+[project]
+name = "dubcore"
+version = "0.1.0"
+description = "Shared core of the dubbing services"
+requires-python = ">=3.11"
+dependencies = ["psycopg[binary]>=3.2", "minio>=7.2"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dubcore = ["schema.sql"]

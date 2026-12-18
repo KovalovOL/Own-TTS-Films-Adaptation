@@ -1,0 +1,125 @@
+# Dubbing app. Files between services: S3 (SeaweedFS here). State + work queue: Postgres. No other broker.
+#
+#   docker compose up -d                       infra + web + light workers (media, localize)
+#   docker compose --profile workers up -d     + heavy workers on CPU (any machine; slow)
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile workers up -d    NVIDIA GPU server
+#
+# On a Mac, Docker cannot use the Apple GPU: run the heavy workers natively instead (scripts/run-native.sh).
+# Monitor: http://localhost:8000   S3 API: localhost:9000
+
+name: dubbing
+
+x-env: &env
+  DUB_DATABASE_URL: postgresql://dub:${DUB_DB_PASSWORD:-dub}@postgres:5432/dub
+  DUB_STORAGE: s3
+  DUB_S3_ENDPOINT: s3:8333
+  DUB_S3_ACCESS_KEY: ${DUB_S3_ACCESS_KEY:-dub}
+  DUB_S3_SECRET_KEY: ${DUB_S3_SECRET_KEY:-dubdubdub}
+  DUB_CACHE_DIR: /cache/dub
+  DUB_WORK_DIR: /work
+  HF_HOME: /cache/hf
+  DUB_IN_CONTAINER: "1"
+  DUB_CPU_SHARE: ${DUB_CPU_SHARE:-0.8}
+  DUB_GPU_SHARE: ${DUB_GPU_SHARE:-0.8}
+  DUB_MAX_CLIP_S: ${DUB_MAX_CLIP_S:-60}
+  DUB_HOST_ID: ${DUB_HOST_ID:-docker-host}     # all containers of this compose share the heavy-step slots
+  DUB_HOST_SLOTS: ${DUB_HOST_SLOTS:-1}         # heavy steps at once on this machine (raise on a big GPU server)
+  DUB_KEEP_MODELS: ${DUB_KEEP_MODELS:-0}       # 1 = keep models in memory between steps (faster, more RAM)
+
+x-service: &service
+  restart: unless-stopped
+  env_file:
+    - path: ../.env          # GROQ_API_KEY and other secrets; never committed
+      required: false
+  depends_on:
+    postgres: { condition: service_healthy }
+    s3: { condition: service_healthy }
+  volumes:
+    - cache:/cache           # HF models and registry copies survive rebuilds
+  tmpfs:
+    - /work
+
+x-heavy: &heavy
+  <<: *service
+  profiles: ["workers"]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dub
+      POSTGRES_PASSWORD: ${DUB_DB_PASSWORD:-dub}
+      POSTGRES_DB: dub
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5432:5432"]   # for workers running natively on this machine
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dub"]
+      interval: 3s
+      retries: 20
+
+  s3:
+    # SeaweedFS (Apache-2.0), S3-compatible. (MinIO no longer publishes free images.) Any S3 works: set DUB_S3_*.
+    image: chrislusf/seaweedfs:latest
+    restart: unless-stopped
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        printf '{"identities":[{"name":"dub","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
+        "$$S3_KEY" "$$S3_SECRET" > /tmp/s3.json &&
+        exec weed server -ip.bind=0.0.0.0 -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=1024 -volume.max=0
+    environment:
+      S3_KEY: ${DUB_S3_ACCESS_KEY:-dub}
+      S3_SECRET: ${DUB_S3_SECRET_KEY:-dubdubdub}
+    volumes: [s3data:/data]
+    ports: ["127.0.0.1:9000:8333"]    # S3 API for workers running natively on this machine
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9333/cluster/status"]
+      interval: 3s
+      retries: 30
+
+  web:
+    <<: *service
+    build: { context: ., dockerfile: services/web/Dockerfile }
+    environment: *env
+    ports: ["127.0.0.1:8000:8000"]
+
+  media:
+    <<: *service
+    build: { context: ., dockerfile: services/media/Dockerfile }
+    environment: *env
+
+  localize:
+    <<: *service
+    build: { context: ., dockerfile: services/localize/Dockerfile }
+    environment: *env
+    volumes:
+      - cache:/cache
+      - ./services/localize/dub_localize/prompts:/prompts:ro   # edit prompts without rebuilding
+    # LOC_PROMPTS points the service at the mounted folder
+    command: ["sh", "-c", "LOC_PROMPTS=/prompts exec python -m dub_localize"]
+
+  separate:
+    <<: *heavy
+    build: { context: ., dockerfile: services/separate/Dockerfile, args: { TORCH_INDEX: "${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}" } }
+    environment: *env
+
+  analyze:
+    <<: *heavy
+    build: { context: ., dockerfile: services/analyze/Dockerfile, args: { TORCH_INDEX: "${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}" } }
+    environment: *env
+
+  tts:
+    <<: *heavy
+    build: { context: ., dockerfile: services/tts/Dockerfile, args: { TORCH_INDEX: "${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}" } }
+    environment: *env
+
+  enhance:
+    <<: *heavy
+    build: { context: ., dockerfile: services/enhance/Dockerfile, args: { TORCH_INDEX: "${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}" } }
+    environment: *env
+
+volumes:
+  pgdata:
+  s3data:
+  cache:

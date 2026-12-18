@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Дубляж</title>
+<style>
+/* One design system, modelled on Notion's dark theme: flat surfaces, hairline borders, soft colour tags. */
+:root {
+  --bg: #191919; --side: #202020; --surface: #252525; --hover: rgba(255,255,255,.055); --active: rgba(255,255,255,.09);
+  --border: rgba(255,255,255,.094); --text: rgba(255,255,255,.81); --text-2: rgba(255,255,255,.46); --text-3: rgba(255,255,255,.28);
+  --blue: #2383e2; --blue-soft: rgba(35,131,226,.14);
+  --gray-bg: rgba(255,255,255,.094);  --gray: rgba(255,255,255,.6);
+  --green-bg: rgb(43,89,63);   --green: rgb(108,184,138);
+  --blue-bg: rgb(40,69,108);   --blue-t: rgb(113,173,231);
+  --orange-bg: rgb(92,59,35);  --orange: rgb(230,142,73);
+  --yellow-bg: rgb(86,67,40);  --yellow: rgb(218,172,84);
+  --red-bg: rgb(110,54,48);    --red: rgb(235,106,98);
+  --purple-bg: rgb(73,47,100); --purple: rgb(172,132,226);
+  --pink-bg: rgb(105,49,76);   --pink: rgb(226,120,170);
+  --radius: 4px; --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, "Apple Color Emoji", Arial, sans-serif;
+  --mono: "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; display: flex; background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+::selection { background: rgba(35,131,226,.35); }
+
+/* sidebar */
+.side { width: 248px; flex: none; background: var(--side); height: 100vh; position: sticky; top: 0; display: flex; flex-direction: column; padding: 6px 4px; overflow-y: auto; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 8px 10px 12px; font-weight: 600; }
+.brand .logo { width: 22px; height: 22px; border-radius: 4px; background: var(--active); display: grid; place-items: center; font-size: 13px; }
+.nav { display: flex; align-items: center; gap: 8px; padding: 4px 10px; min-height: 28px; border-radius: 6px; color: var(--text-2); cursor: pointer; user-select: none; }
+.nav:hover { background: var(--hover); }
+.nav.on { background: var(--active); color: var(--text); }
+.nav .ico { width: 18px; text-align: center; flex: none; opacity: .9; }
+.nav .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav .aside { font-size: 12px; color: var(--text-3); }
+.sec { padding: 14px 10px 4px; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.jobitem { padding: 5px 10px; }
+.jobitem .grow { color: var(--text); }
+.jobitem .sub { display: block; font-size: 12px; color: var(--text-3); }
+
+/* page */
+main { flex: 1; min-width: 0; height: 100vh; overflow-y: auto; }
+.page { max-width: 1180px; margin: 0 auto; padding: 64px 72px 120px; }
+@media (max-width: 1300px) { .page { padding: 40px 36px 100px; } }
+.page-icon { font-size: 54px; line-height: 1; margin-bottom: 8px; }
+h1 { font-size: 36px; line-height: 1.2; font-weight: 700; margin: 0 0 14px; color: rgba(255,255,255,.88); word-break: break-word; }
+h2 { font-size: 20px; font-weight: 600; margin: 34px 0 8px; color: rgba(255,255,255,.88); display: flex; align-items: center; gap: 10px; }
+h2 .count { font-size: 14px; font-weight: 400; color: var(--text-3); }
+.muted { color: var(--text-2); } .faint { color: var(--text-3); } .small { font-size: 12px; } .mono { font-family: var(--mono); font-size: 12px; }
+.empty { color: var(--text-3); padding: 6px 2px; }
+
+/* properties (Notion page properties) */
+.props { display: grid; grid-template-columns: 160px 1fr; row-gap: 2px; margin-bottom: 8px; }
+.props .k { color: var(--text-2); display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 6px; }
+.props .v { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 6px; flex-wrap: wrap; }
+.props .k .ico { width: 16px; text-align: center; opacity: .7; }
+.divider { border-top: 1px solid var(--border); margin: 14px 0; }
+
+/* tags */
+.tag { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; border-radius: 3px; font-size: 12px; line-height: 20px; white-space: nowrap; background: var(--gray-bg); color: var(--gray); }
+.tag.green { background: var(--green-bg); color: var(--green); } .tag.blue { background: var(--blue-bg); color: var(--blue-t); }
+.tag.orange { background: var(--orange-bg); color: var(--orange); } .tag.yellow { background: var(--yellow-bg); color: var(--yellow); }
+.tag.red { background: var(--red-bg); color: var(--red); } .tag.purple { background: var(--purple-bg); color: var(--purple); }
+.tag.pink { background: var(--pink-bg); color: var(--pink); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; background: var(--text-3); }
+.dot.green { background: var(--green); } .dot.blue { background: var(--blue-t); } .dot.red { background: var(--red); } .dot.yellow { background: var(--yellow); }
+.dot.pulse { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* progress */
+.bar { height: 4px; border-radius: 2px; background: var(--gray-bg); overflow: hidden; width: 120px; flex: none; }
+.bar > i { display: block; height: 100%; background: var(--blue); border-radius: 2px; transition: width .6s ease; }
+.bar.wide { width: 220px; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; cursor: pointer; color: var(--text); white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.primary:hover { background: #0077d4; }
+.btn.ghost { border-color: transparent; color: var(--text-2); }
+.btn.ghost:hover { color: var(--text); }
+.btn.sm { height: 24px; padding: 0 7px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 3px 12px; cursor: pointer; color: var(--text-2); font-size: 13px; }
+.seg button.on { background: var(--active); color: var(--text); }
+
+/* callout */
+.callout { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--radius); background: rgba(255,255,255,.035); margin: 10px 0; }
+.callout .ico { font-size: 18px; line-height: 1.3; }
+.callout.red { background: rgba(110,54,48,.45); } .callout.yellow { background: rgba(86,67,40,.5); } .callout.blue { background: rgba(40,69,108,.45); }
+.callout b { color: rgba(255,255,255,.88); font-weight: 600; }
+code { font-family: var(--mono); font-size: 85%; background: rgba(135,131,120,.15); color: #eb5757; padding: 1px 4px; border-radius: 3px; }
+
+/* result */
+.player { position: relative; border-radius: 6px; overflow: hidden; background: #000; max-width: 820px; }
+.player video { display: block; width: 100%; max-height: 62vh; background: #000; }
+.player-bar { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; flex-wrap: wrap; }
+
+/* actors */
+.actors { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.actor { border: 1px solid var(--border); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: rgba(255,255,255,.015); }
+.actor .top { display: flex; align-items: center; gap: 10px; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 13px; flex: none; }
+.actor .name { font-weight: 600; color: rgba(255,255,255,.88); }
+.actor .meta { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* steps */
+.steps { border-top: 1px solid var(--border); }
+.step { border-bottom: 1px solid var(--border); }
+.step-row { display: grid; grid-template-columns: 22px 1fr 180px 190px 64px; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px; cursor: pointer; border-radius: 3px; }
+.step-row:hover { background: var(--hover); }
+.step-row .title { color: rgba(255,255,255,.86); }
+.step-row .when { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.step-row .dev { display: flex; gap: 4px; flex-wrap: wrap; }
+.step-row .acts { display: flex; justify-content: flex-end; opacity: 0; transition: opacity .1s; }
+.step-row:hover .acts { opacity: 1; }
+.st-ico { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.st-ico.done { background: var(--green-bg); color: var(--green); }
+.st-ico.failed { background: var(--red-bg); color: var(--red); }
+.st-ico.queued { border: 1.5px dashed var(--yellow); }
+.st-ico.waiting { border: 1.5px solid var(--text-3); }
+.st-ico.running { border: 2px solid var(--blue-bg); border-top-color: var(--blue-t); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.step-detail { padding: 2px 6px 12px 38px; }
+.step-detail .msg { color: var(--text-2); font-size: 13px; margin-bottom: 6px; }
+pre.err { white-space: pre-wrap; background: rgba(110,54,48,.3); color: #f3b0aa; padding: 10px 12px; border-radius: var(--radius); font: 12px/1.45 var(--mono); max-height: 260px; overflow: auto; margin: 6px 0; }
+.toggle-h { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; color: var(--text-2); padding: 2px 4px; border-radius: 3px; }
+.toggle-h:hover { background: var(--hover); }
+.tri { display: inline-block; transition: transform .15s; font-size: 10px; }
+.open > .toggle-h .tri, .toggle-h.open .tri, h2.open .tri { transform: rotate(90deg); }
+
+/* logs */
+.logs { background: #141414; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; font: 11.5px/1.55 var(--mono); max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; color: rgba(255,255,255,.7); margin-top: 6px; }
+.logs .t { color: var(--text-3); } .logs .WARNING { color: var(--yellow); } .logs .ERROR { color: var(--red); }
+
+/* tables */
+table.db { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.lines { table-layout: fixed; }
+table.db th { text-align: left; font-weight: 400; color: var(--text-2); font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.db td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.db tr:hover td { background: rgba(255,255,255,.02); }
+table.db td + td, table.db th + th { border-left: 1px solid var(--border); }
+.time { font: 12px/1.6 var(--mono); color: var(--text-2); white-space: nowrap; cursor: pointer; border-radius: 3px; padding: 0 3px; margin: 0 -3px; }
+.time:hover { background: var(--hover); color: var(--text); }
+.en { color: var(--text-2); }
+.uk { cursor: text; border-radius: 3px; padding: 1px 4px; margin: -1px -4px; display: block; min-height: 22px; }
+.uk:hover { background: var(--hover); }
+.uk.issue { color: var(--orange); text-decoration: underline wavy rgba(230,142,73,.45); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.uk.edited::after { content: "змінено"; margin-left: 6px; font-size: 11px; color: var(--blue-t); }
+.uk.pending::after { content: "не озвучено"; margin-left: 6px; font-size: 11px; color: var(--yellow); }
+.nonverbal td { color: var(--text-3); }
+textarea.edit { width: 100%; resize: vertical; min-height: 54px; background: var(--surface); border: 1px solid var(--blue); border-radius: var(--radius); padding: 4px 6px; outline: none; box-shadow: 0 0 0 3px var(--blue-soft); }
+.edit-hint { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-3); margin-top: 3px; }
+.edit-hint .over { color: var(--orange); }
+select.tagsel { appearance: none; -webkit-appearance: none; border: 0; border-radius: 3px; height: 20px; padding: 0 6px; font-size: 12px; cursor: pointer; }
+select.tagsel:hover { filter: brightness(1.15); }
+.speed { font: 12px var(--mono); color: var(--text-2); }
+.speed.hard { color: var(--orange); }
+.sticky-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 6px 0 10px; background: rgba(40,69,108,.9); backdrop-filter: blur(6px); border-radius: var(--radius); }
+
+/* tooltip */
+#tip { position: fixed; z-index: 50; max-width: 360px; background: #2f2f2f; color: var(--text); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 8px 24px rgba(0,0,0,.45); pointer-events: none; opacity: 0; transition: opacity .08s; }
+#tip.on { opacity: 1; }
+#tip ul { margin: 4px 0 0; padding-left: 16px; }
+
+/* forms */
+.form { max-width: 620px; }
+.field { display: grid; grid-template-columns: 160px 1fr; align-items: center; gap: 8px; min-height: 36px; }
+.field > span { color: var(--text-2); }
+.input { width: 100%; height: 30px; padding: 0 8px; border-radius: var(--radius); border: 1px solid var(--border); background: rgba(255,255,255,.035); outline: none; }
+textarea.input { height: auto; padding: 6px 8px; resize: vertical; }
+.input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+select.input { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%); background-position: calc(100% - 14px) 13px, calc(100% - 9px) 13px; background-size: 5px 5px; background-repeat: no-repeat; }
+.drop { display: block; border: 1px dashed rgba(255,255,255,.2); border-radius: 6px; padding: 26px; text-align: center; color: var(--text-2); cursor: pointer; }
+.drop:hover, .drop.over { background: var(--hover); border-color: var(--blue); }
+
+/* job sections (order switches with the job state) */
+.sections { display: flex; flex-direction: column; }
+#j-result-wrap { order: 1; } #j-actors-wrap { order: 2; } #j-lines-wrap { order: 3; } #j-set-wrap { order: 5; }
+.voice-pick { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 6px; height: 28px; }
+.voice-pick select { flex: 1; background: transparent; border: 0; color: var(--text); outline: none; cursor: pointer; }
+
+/* settings */
+.setgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 12px; }
+.setcard { border: 1px solid var(--border); border-radius: 8px; padding: 14px 14px 8px; background: rgba(255,255,255,.015); transition: border-color .15s; }
+.setcard.changed { border-color: rgba(35,131,226,.55); }
+.sc-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.sc-ico { width: 30px; height: 30px; border-radius: 6px; background: var(--active); display: grid; place-items: center; font-size: 16px; flex: none; }
+.sc-title { font-weight: 600; color: rgba(255,255,255,.88); }
+.sc-about { font-size: 12px; color: var(--text-3); }
+.sc-dev { display: flex; gap: 4px; }
+.opt { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 10px; min-height: 38px; padding: 3px 6px; margin: 0 -6px; border-radius: 4px; position: relative; }
+.opt.tall { align-items: start; } .opt.tall .opt-l { padding-top: 6px; }
+.opt:hover { background: rgba(255,255,255,.025); }
+.opt.changed::before { content: ""; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--blue); }
+.opt-l { color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+.opt-c { min-width: 0; }
+.hint { width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--text-3); color: var(--text-3); font-size: 10px; display: inline-grid; place-items: center; cursor: help; flex: none; }
+.hint:hover { color: var(--text); border-color: var(--text-2); }
+.adv { margin: 4px 0; } .adv > summary { list-style: none; margin: 4px 0; } .adv > summary::-webkit-details-marker { display: none; }
+.switch { position: relative; display: inline-block; width: 32px; height: 18px; cursor: pointer; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; border-radius: 10px; background: rgba(255,255,255,.16); transition: background .15s; }
+.switch span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch input:checked + span { background: var(--blue); }
+.switch input:checked + span::after { transform: translateX(14px); }
+.range { display: flex; align-items: center; gap: 10px; }
+.range input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--gray-bg); outline: none; }
+.range input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #e8e8e8; cursor: pointer; box-shadow: 0 0 0 3px rgba(0,0,0,.25); }
+.range input[type=range]:hover::-webkit-slider-thumb { background: #fff; }
+.pill { display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--border); border-radius: var(--radius); background: rgba(255,255,255,.035); padding: 0 6px; flex: none; }
+.pill input { width: 50px; background: transparent; border: 0; outline: none; text-align: right; -moz-appearance: textfield; }
+.pill.solo input { width: 80px; }
+.pill input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.pill i { font-style: normal; color: var(--text-3); font-size: 12px; margin-left: 4px; }
+.pill:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.opt select.input { height: 28px; }
+.savebar { position: sticky; bottom: 16px; z-index: 6; display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 14px; border-radius: 8px;
+  background: #2a2a2a; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.5); }
+.savebar.static { position: sticky; }
+.drop.picked { border-style: solid; border-color: rgba(35,131,226,.5); }
+
+/* modal (actor preview) */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 40; }
+.modal .box { background: var(--surface); border-radius: 8px; padding: 14px; width: min(640px, 92vw); box-shadow: 0 16px 48px rgba(0,0,0,.6); }
+.modal video { width: 100%; border-radius: 4px; background: #000; display: block; }
+.modal .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<aside class="side">
+  <div class="brand"><span class="logo">🎬</span>Дубляж</div>
+  <a class="nav" href="#new" data-route="new"><span class="ico">＋</span><span class="grow">Нове завдання</span></a>
+  <a class="nav" href="#workers" data-route="workers"><span class="ico">⚙︎</span><span class="grow">Воркери</span><span class="aside" id="wcount"></span></a>
+  <div class="sec">Завдання</div>
+  <div id="joblist"><div class="empty small" style="padding:4px 10px">Завантаження…</div></div>
+</aside>
+<main id="main"><div class="page" id="page"></div></main>
+<div id="tip"></div>
+
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = async (u, opt) => { const r = await fetch(u, opt); if (!r.ok) { let m = r.status; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); } return r.json(); };
+const fmtDur = s => s == null ? "—" : s < 1 ? "<1 с" : s < 60 ? `${Math.round(s)} с` : s < 3600 ? `${Math.floor(s/60)} хв ${String(Math.round(s%60)).padStart(2,"0")} с` : `${Math.floor(s/3600)} год ${Math.round(s%3600/60)} хв`;
+const fmtT = s => { s = Math.max(0, s); const m = Math.floor(s/60); return `${m}:${(s%60).toFixed(1).padStart(4,"0")}`; };
+const ago = iso => { const s = (Date.now() - new Date(iso)) / 1000; return s < 10 ? "щойно" : s < 60 ? `${Math.round(s)} с тому` : s < 3600 ? `${Math.round(s/60)} хв тому` : s < 86400 ? `${Math.round(s/3600)} год тому` : new Date(iso).toLocaleDateString("uk"); };
+const clock = d => d.toLocaleTimeString("uk", {hour: "2-digit", minute: "2-digit"});
+const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return `${n} ${m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c}`; };
+/** Replace an element's HTML only when it changed: keeps focus, scroll, hover and playing media intact. */
+function setHTML(el, html) { if (el && el._html !== html) { el.innerHTML = html; el._html = html; } }
+
+const STEP_UK = {
+  ingest: "Підготовка відео", separate: "Відділення голосу від музики й шумів", analyze: "Репліки, актори та емоції",
+  bed: "Фонова доріжка", localize: "Переклад і адаптація", tts: "Озвучка реплік", refit: "Скорочення задовгих реплік",
+  retts: "Переозвучка і збірка діалогу", enhance: "Покращення якості голосу", mix: "Зведення відео",
+};
+const STATE = {
+  done: ["Готово", "green"], running: ["Виконується", "blue"], queued: ["У черзі", "yellow"], waiting: ["Очікує", ""],
+  failed: ["Помилка", "red"],
+};
+const EMO = { neutral: ["нейтрально", ""], happy: ["радість", "yellow"], sad: ["сум", "blue"], angry: ["злість", "red"],
+  fearful: ["страх", "purple"], disgusted: ["огида", "green"], surprised: ["здивування", "pink"] };
+const emoTag = e => { const [t, c] = EMO[e] || [e || "—", ""]; return `<span class="tag ${c}">${esc(t)}</span>`; };
+const DEV = d => ({ cpu: "CPU", mps: "Apple GPU" }[d] || (d?.startsWith("cuda") ? "NVIDIA " + d.replace("cuda", "GPU") : d));
+const MODEL = { demucs: "Demucs", bandit: "Bandit", deepfilternet: "DeepFilterNet", whisper: "Whisper", ecapa: "голоси (ECAPA)",
+  emotion2vec: "емоції", arousal: "інтенсивність", holos: "Holos TTS", sidon: "Sidon" };
+const SPK_COLORS = [["var(--blue-bg)", "var(--blue-t)"], ["var(--pink-bg)", "var(--pink)"], ["var(--green-bg)", "var(--green)"],
+  ["var(--purple-bg)", "var(--purple)"], ["var(--yellow-bg)", "var(--yellow)"], ["var(--orange-bg)", "var(--orange)"]];
+const spkColor = (sid, order) => SPK_COLORS[Math.max(0, order.indexOf(sid)) % SPK_COLORS.length];
+const SERVICE_UK = { media: "Відео", separate: "Розділення звуку", analyze: "Аналіз", localize: "Переклад (Groq)",
+  tts: "Озвучка", enhance: "Покращення голосу", api: "API" };
+
+/** Validator notes (English, also fed to the model) in plain Ukrainian for the tooltip. */
+function issueUk(s) {
+  let m;
+  if ((m = s.match(/^(\d+) words, the original has (\d+) \(aim for (\d+)-(\d+)\)/))) return `${plural(+m[1], "слово", "слова", "слів")}, в оригіналі ${m[2]} (бажано ${m[3]}–${m[4]})`;
+  if ((m = s.match(/^too long: (\d+) syllables, at most (\d+)/))) return `Задовго для свого відрізка: ${m[1]} складів, вміщується ${m[2]}`;
+  if ((m = s.match(/^too short: (\d+) syllables for a ([\d.]+) s slot/))) return `Закоротко: ${m[1]} складів на ${m[2]} с`;
+  if (s.startsWith("Russian letters")) return "Російські літери (ы э ъ ё)";
+  if (s.startsWith("Russian words:")) return "Русизми: " + s.slice(15);
+  if (s.startsWith("digits")) return "Цифри — числа треба писати словами";
+  if (s.startsWith("Latin letters")) return "Латинські літери — імена краще писати українською";
+  if ((m = s.match(/^«(.+)»: masculine verb/))) return `«${m[1]}»: чоловічий рід, а говорить жінка`;
+  if ((m = s.match(/^«(.+)»: feminine verb/))) return `«${m[1]}»: жіночий рід, а говорить чоловік`;
+  if (s === "empty line") return "Порожня репліка";
+  return s;
+}
+const syllables = t => (String(t).match(/[аеєиіїоуюяАЕЄИІЇОУЮЯ]/g) || []).length;
+
+/* tooltip */
+const tip = $("#tip");
+document.addEventListener("mouseover", e => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.classList.remove("on"); return; }
+  tip.innerHTML = t.dataset.tip;
+  const r = t.getBoundingClientRect();
+  tip.classList.add("on");
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left)) + "px";
+  tip.style.top = (r.bottom + 6 + h > window.innerHeight ? r.top - h - 6 : r.bottom + 6) + "px";
+});
+
+/* ---------- state & routing ---------- */
+const S = { route: null, job: null, jobs: [], workers: [], voices: {}, view: null, lines: null, openSteps: new Set(),
+            stepsCollapsed: null, logsAfter: {}, playerKey: null, editing: null, offlineOpen: false, openWorkerLogs: new Set() };
+
+function route() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const r = h.has("job") ? "job" : location.hash === "#new" ? "new" : location.hash === "#workers" ? "workers" : null;
+  return { r: r || (S.jobs[0] ? "job" : "new"), job: h.get("job") || (r ? null : S.jobs[0]?.id) };
+}
+window.addEventListener("hashchange", () => render(true));
+
+function render(fresh) {
+  const { r, job } = route();
+  if (fresh || r !== S.route || job !== S.job) {
+    S.route = r; S.job = job; S.view = null; S.lines = null; S.playerKey = null; S.openSteps.clear(); S.stepsCollapsed = null; S.editing = null;
+    linesKey = ""; S.set = null;
+    $("#main").scrollTop = 0;
+    if (r === "job") pageJob(); else if (r === "new") pageNew(); else pageWorkers();
+  }
+  document.querySelectorAll(".nav[data-route]").forEach(a => a.classList.toggle("on", a.dataset.route === r));
+  renderSidebar();
+  tick();
+}
+
+/* ---------- sidebar ---------- */
+function renderSidebar() {
+  setHTML($("#joblist"), S.jobs.map(j => {
+    const [label, c] = STATE[j.state] || [j.state, ""];
+    const sub = j.state === "running" ? `${Math.round(j.progress * 100)}% · ще ~${fmtDur(j.remaining_s)}` : j.state === "failed" ? "помилка" : j.state === "done" ? fmtDur(j.clip_s) + " відео" : label.toLowerCase();
+    return `<a class="nav jobitem ${S.route === "job" && S.job === j.id ? "on" : ""}" href="#job=${j.id}">
+      <span class="dot ${c} ${j.state === "running" ? "pulse" : ""}"></span>
+      <span class="grow">${esc(j.name)}<span class="sub">${esc(sub)}</span></span></a>`;
+  }).join("") || `<div class="empty small" style="padding:4px 10px">Поки порожньо</div>`);
+  const on = S.workers.filter(w => w.alive);
+  setHTML($("#wcount"), on.length ? `${on.length} онлайн` : "офлайн");
+}
+
+/* ---------- job page ---------- */
+function pageJob() {
+  $("#page").innerHTML = `
+    <h1 id="j-title" style="margin-top:8px"></h1>
+    <div class="props" id="j-props"></div>
+    <div id="j-alert"></div>
+    <div class="sections" id="j-sections">
+      <section id="j-result-wrap" hidden><h2>Результат</h2><div id="j-result"></div></section>
+      <section id="j-steps-wrap"><h2 id="j-steps-h" style="cursor:pointer"><span class="tri">▶</span>Етапи <span class="count" id="j-steps-count"></span></h2>
+        <div id="j-steps"></div></section>
+      <section id="j-actors-wrap" hidden><h2>Актори</h2><div id="j-actors"></div></section>
+      <section id="j-lines-wrap" hidden><h2>Репліки <span class="count" id="j-lines-count"></span></h2>
+        <div id="j-pending"></div><div id="j-lines"></div></section>
+      <section id="j-set-wrap"><h2 id="j-set-h" style="cursor:pointer"><span class="tri">▶</span>Налаштування озвучки <span class="count" id="j-set-count"></span></h2>
+        <div id="j-set"></div></section>
+    </div>`;
+  $("#j-steps-h").onclick = () => { S.stepsCollapsed = !stepsCollapsed(); paintSteps(); };
+  $("#j-set-h").onclick = async () => { S.setOpen = !S.setOpen; await paintSettings(); };
+  S.setOpen = false;
+}
+
+const stepsCollapsed = () => S.stepsCollapsed ?? (S.view?.job.state === "done");
+
+function paintJob() {
+  const v = S.view; if (!v) return;
+  const j = v.job;
+  setHTML($("#j-title"), esc(j.name));
+  const [label, c] = STATE[j.state] || [j.state, ""];
+  const devs = [...new Set(v.steps.flatMap(s => (s.device || "").split(",").map(x => x.trim().split("=")[1]).filter(Boolean)))];
+  const ready = j.state === "running" && v.remaining_s > 0 ? clock(new Date(Date.now() + v.remaining_s * 1000)) : null;
+  setHTML($("#j-props"), `
+    <div class="k"><span class="ico">◉</span>Статус</div><div class="v"><span class="tag ${c}">${label}</span></div>
+    <div class="k"><span class="ico">▰</span>Прогрес</div><div class="v"><div class="bar wide"><i style="width:${Math.round(v.progress * 100)}%"></i></div><span class="muted">${Math.round(v.progress * 100)}%</span></div>
+    ${j.state === "running" ? `<div class="k"><span class="ico">⏳</span>Залишилось</div><div class="v">~${fmtDur(v.remaining_s)}${ready ? `<span class="faint">готово близько ${ready}</span>` : ""}</div>` : ""}
+    <div class="k"><span class="ico">⏱</span>Час обробки</div><div class="v" data-tip="Сума часу всіх етапів (останні запуски). Час, коли нічого не виконувалось, не враховується.">${fmtDur(v.elapsed_s)}</div>
+    <div class="k"><span class="ico">🎞</span>Фрагмент</div><div class="v">${j.clip_s ? fmtDur(j.clip_s) : "—"}</div>
+    <div class="k"><span class="ico">⚙︎</span>Пристрої</div><div class="v">${devs.map(d => `<span class="tag">${esc(DEV(d))}</span>`).join("") || `<span class="faint">—</span>`}</div>
+    <div class="k"><span class="ico">🗓</span>Створено</div><div class="v muted">${new Date(j.created_at).toLocaleString("uk", {dateStyle: "medium", timeStyle: "short"})}</div>`);
+
+  let alert = "";
+  if (j.state === "failed") alert = `<div class="callout red"><span class="ico">⛔</span><div><b>Етап завершився помилкою.</b> Відкрийте його нижче, щоб побачити деталі, і натисніть «Перезапустити».<div class="small muted" style="margin-top:4px">${esc(j.error || "")}</div></div></div>`;
+  else if (v.waiting_for_workers?.length) alert = `<div class="callout yellow"><span class="ico">⏸</span><div><b>Немає запущеного воркера: ${v.waiting_for_workers.map(s => esc(SERVICE_UK[s] || s)).join(", ")}.</b> Завдання чекає. Запустіть воркери командою <code>dubbing/scripts/workers.sh start</code> — у простої вони майже не займають ресурсів.</div></div>`;
+  setHTML($("#j-alert"), alert);
+  // a running job shows its steps first; a finished one shows the result, the actors and the lines first
+  $("#j-steps-wrap").style.order = j.state === "done" ? 4 : 0;
+  paintResult(); paintSteps(); paintActors(); paintLines();
+}
+
+function paintResult() {
+  const v = S.view, mix = v.steps.find(s => s.name === "mix");
+  const done = mix?.state === "done";
+  $("#j-result-wrap").hidden = !done;
+  if (!done) { S.playerKey = null; setHTML($("#j-result"), ""); return; }
+  // the player is created once per finished mix: polling never touches it, so playback never restarts
+  const key = `${v.job.id}@${mix.finished_at}`;
+  if (S.playerKey === key) return;
+  S.playerKey = key;
+  const ver = new Date(mix.finished_at).getTime();
+  const src = { dub: `/api/jobs/${v.job.id}/files/out/dubbed.mp4?v=${ver}`, orig: `/api/jobs/${v.job.id}/files/media/clip.mp4` };
+  const el = $("#j-result");
+  el._html = null;
+  el.innerHTML = `<div class="player"><video id="vid" controls preload="metadata" playsinline src="${src.dub}"></video></div>
+    <div class="player-bar"><div class="seg" id="vseg"><button class="on" data-k="dub">Дубляж</button><button data-k="orig">Оригінал</button></div>
+      <span class="grow"></span><a class="btn ghost sm" href="${src.dub}" download="dubbed.mp4">⤓ Завантажити</a>
+      <a class="btn ghost sm" href="/api/jobs/${v.job.id}/files/out/dialogue.wav" download>⤓ Лише голос</a></div>`;
+  $("#vseg").onclick = e => {
+    const b = e.target.closest("button"); if (!b || b.classList.contains("on")) return;
+    const vid = $("#vid"), t = vid.currentTime, playing = !vid.paused;
+    vid.src = src[b.dataset.k]; vid.addEventListener("loadedmetadata", () => { vid.currentTime = t; if (playing) vid.play(); }, { once: true });
+    $("#vseg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  };
+}
+
+function paintSteps() {
+  const v = S.view, collapsed = stepsCollapsed();
+  const nDone = v.steps.filter(s => s.state === "done").length;
+  $("#j-steps-h").classList.toggle("open", !collapsed);
+  setHTML($("#j-steps-count"), `${nDone} з ${v.steps.length}`);
+  if (collapsed) { setHTML($("#j-steps"), ""); return; }
+  const rows = v.steps.map(s => {
+    const open = S.openSteps.has(s.name);
+    let when;
+    if (s.state === "running") when = `<div class="bar"><i style="width:${Math.round(s.progress * 100)}%"></i></div><span>${Math.round(s.progress * 100)}%</span>`;
+    else if (s.state === "done") when = `<span>${fmtDur(s.elapsed_s)}</span>`;
+    else if (s.state === "failed") when = `<span class="tag red">помилка</span>`;
+    else when = `<span class="faint">≈ ${fmtDur(s.est_s)}</span>`;
+    const byDev = {};  // device -> models on it
+    (s.device || "").split(",").map(x => x.trim()).filter(Boolean).forEach(x => { const [m, d] = x.split("="); (byDev[DEV(d)] ||= []).push(MODEL[m] || m); });
+    const devHTML = Object.entries(byDev).map(([d, ms]) => `<span class="tag" data-tip="На ${esc(d)}: ${esc(ms.join(", "))}">${esc(d)}</span>`).join("");
+    const ico = { done: "✓", failed: "!" }[s.state] || "";
+    return `<div class="step ${open ? "open" : ""}" data-step="${s.name}">
+      <div class="step-row" data-act="toggle">
+        <span class="st-ico ${s.state}">${ico}</span>
+        <span class="title">${esc(STEP_UK[s.name] || s.title)}</span>
+        <span class="when">${when}</span>
+        <span class="dev">${devHTML}</span>
+        <span class="acts"><button class="btn ghost sm" data-act="retry" data-tip="Запустити цей етап і всі наступні ще раз">↻</button></span>
+      </div>
+      ${open ? `<div class="step-detail">
+        ${s.message ? `<div class="msg">${esc(s.message)}</div>` : ""}
+        ${s.error ? `<pre class="err">${esc(s.error.trim().split("\n").slice(-12).join("\n"))}</pre>` : ""}
+        <div class="logs" id="log-${s.name}"><span class="faint">Завантаження логів…</span></div>
+      </div>` : ""}
+    </div>`;
+  }).join("");
+  const el = $("#j-steps");
+  const logs = {};  // keep loaded log text across re-renders
+  el.querySelectorAll(".logs").forEach(l => logs[l.id] = [l.innerHTML, l.scrollTop, l.scrollHeight - l.clientHeight - l.scrollTop < 20]);
+  setHTML(el, `<div class="steps">${rows}</div>`);
+  el.querySelectorAll(".logs").forEach(l => { const o = logs[l.id]; if (o) { l.innerHTML = o[0]; l.scrollTop = o[2] ? l.scrollHeight : o[1]; } });
+}
+
+$("#page").addEventListener("click", async e => {
+  const st = e.target.closest("[data-step]");
+  if (st) {
+    const act = e.target.closest("[data-act]")?.dataset.act, name = st.dataset.step;
+    if (act === "retry") {
+      e.stopPropagation();
+      if (!confirm(`Запустити «${STEP_UK[name]}» і всі наступні етапи ще раз?`)) return;
+      await api(`/api/jobs/${S.job}/steps/${name}/retry`, { method: "POST" });
+      S.stepsCollapsed = false; tick(); return;
+    }
+    if (act === "toggle") {
+      S.openSteps.has(name) ? S.openSteps.delete(name) : S.openSteps.add(name);
+      delete S.logsAfter[`step:${name}`];
+      paintSteps(); pollLogs(); return;
+    }
+  }
+});
+
+/* actors */
+function speakerOrder() { return Object.keys(S.lines?.speakers || {}).sort(); }
+function paintActors() {
+  const L = S.lines;
+  $("#j-actors-wrap").hidden = !L?.speakers;
+  if (!L?.speakers) return;
+  const order = speakerOrder();
+  setHTML($("#j-actors"), `<div class="actors">${order.map(sid => {
+    const sp = L.speakers[sid], cast = (L.cast || {})[sid] || {}, [bg, fg] = spkColor(sid, order);
+    const n = L.lines.filter(l => l.speaker === sid && !l.nonverbal).length;
+    const g = { female: ["жінка", "pink"], male: ["чоловік", "blue"] }[sp.gender] || ["стать не визначено", ""];
+    return `<div class="actor">
+      <div class="top"><span class="avatar" style="background:${bg};color:${fg}">${esc(sid)}</span>
+        <div><div class="name">Актор ${esc(sid.replace(/\D/g, ""))}</div><div class="small faint">${plural(n, "репліка", "репліки", "реплік")}</div></div></div>
+      <div class="meta"><span class="tag ${g[1]}">${g[0]}</span></div>
+      ${cast.voice ? `<label class="voice-pick" data-tip="Голос, яким озвучено цього актора. Після зміни натисніть «Озвучити зміни»."><span>🎙</span>
+        <select data-cast="${esc(sid)}">${Object.keys(S.voices).map(k => `<option ${k === cast.voice ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></label>` : ""}
+      <button class="btn sm" data-preview="${esc(sid)}">▶ Подивитись фрагмент</button>
+    </div>`;
+  }).join("")}</div>`);
+}
+
+function preview(sid) {
+  // the longest lines of this speaker in the original clip, up to ~10 s in total
+  const ls = S.lines.lines.filter(l => l.speaker === sid && !l.nonverbal).sort((a, b) => b.dur - a.dur);
+  if (!ls.length) return;
+  const pick = [], max = 10; let tot = 0;
+  for (const l of ls) { if (tot >= max) break; pick.push(l); tot += l.dur; }
+  pick.sort((a, b) => a.start - b.start);
+  const m = document.createElement("div");
+  m.className = "modal";
+  m.innerHTML = `<div class="box"><div class="head"><b>Актор ${esc(sid.replace(/\D/g, ""))} — оригінал</b><button class="btn ghost sm" data-close>✕</button></div>
+    <video controls autoplay playsinline src="/api/jobs/${S.job}/files/media/clip.mp4"></video>
+    <div class="small muted" style="margin-top:8px" id="pv-text"></div></div>`;
+  document.body.appendChild(m);
+  const vid = $("video", m); let i = 0;
+  const show = () => { $("#pv-text", m).textContent = `«${pick[i].en}»  (${fmtT(pick[i].start)})`; };
+  vid.addEventListener("loadedmetadata", () => { vid.currentTime = Math.max(0, pick[0].start - 0.15); show(); }, { once: true });
+  vid.addEventListener("timeupdate", () => {
+    if (vid.currentTime >= pick[i].end + 0.2) {
+      if (++i < pick.length) { vid.currentTime = Math.max(0, pick[i].start - 0.15); show(); }
+      else { vid.pause(); i = 0; vid.currentTime = Math.max(0, pick[0].start - 0.15); show(); }
+    }
+  });
+  const close = () => { vid.pause(); m.remove(); document.removeEventListener("keydown", esc_); };
+  const esc_ = e => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", esc_);
+  m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) close(); });
+}
+
+/* lines */
+function paintLines() {
+  const L = S.lines;
+  $("#j-lines-wrap").hidden = !L?.lines?.length;
+  if (!L?.lines?.length) return;
+  if (S.editing) return;  // never re-render under the user's cursor
+  const order = speakerOrder(), emotions = L.emotions || Object.keys(EMO);
+  const verbal = L.lines.filter(l => !l.nonverbal);
+  setHTML($("#j-lines-count"), plural(verbal.length, "репліка", "репліки", "реплік"));
+  const pending = L.lines.filter(l => l.pending).length;
+  const revoicing = ["tts", "retts", "enhance", "mix"].some(n => ["queued", "running"].includes(S.view?.steps.find(s => s.name === n)?.state));
+  setHTML($("#j-pending"), pending && !revoicing ? `<div class="sticky-bar"><span>✎ ${plural(pending, "репліку змінено", "репліки змінено", "реплік змінено")} — ще не озвучено.</span><span style="flex:1"></span><button class="btn primary sm" data-act="revoice">Озвучити зміни</button></div>`
+    : revoicing && S.lines.lines.some(l => l.edited || l.voice_edited) ? `<div class="sticky-bar"><span class="dot blue pulse"></span><span>Переозвучую змінені репліки…</span></div>` : "");
+  const rows = L.lines.map(l => {
+    const [bg, fg] = spkColor(l.speaker, order);
+    const spk = l.speaker ? `<span class="tag" style="background:${bg};color:${fg};cursor:pointer" data-preview="${esc(l.speaker)}" data-tip="Подивитись, хто це">${esc(l.speaker)}</span>` : "";
+    const t = `<span class="time" data-seek="${l.start}" data-tip="Відтворити з цього місця">${fmtT(l.start)}</span>`;
+    if (l.nonverbal) return `<tr class="nonverbal"><td>${t}</td><td>${spk}</td><td colspan="4"><i>звук без слів — залишається оригінальним</i></td></tr>`;
+    const issues = (l.issues || []).map(issueUk);
+    const bad = issues.length > 0 || l.status === "needs_review";
+    const tipParts = [];
+    if (bad) tipParts.push(`<b>Варто перевірити</b>${issues.length ? `<ul>${issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}`);
+    if (l.uk_before_refit && !l.edited) tipParts.push(`<div style="margin-top:4px" class="muted">Скорочено після озвучки. Було: «${esc(l.uk_before_refit)}»</div>`);
+    tipParts.push(`<div class="faint" style="margin-top:4px">Натисніть, щоб редагувати</div>`);
+    const cls = ["uk", bad && !l.edited ? "issue" : "", l.pending ? "pending" : l.edited ? "edited" : ""].join(" ");
+    const sp = l.speed && l.stretch ? l.speed * l.stretch : l.speed, hard = sp && (sp >= 1.35 || sp < 0.8);
+    const emoSel = `<select class="tagsel" data-emo="${l.id}" style="background:${emoBg(l.emotion)};color:${emoFg(l.emotion)}">${emotions.map(e => `<option value="${e}" ${e === l.emotion ? "selected" : ""}>${esc(EMO[e]?.[0] || e)}</option>`).join("")}</select>`;
+    const det = l.detected && l.detected !== l.emotion ? `<div class="small faint" style="margin-top:3px" data-tip="Емоція, яку модель почула в оригіналі">в оригіналі: ${esc(EMO[l.detected]?.[0] || l.detected)}</div>` : "";
+    return `<tr data-line="${l.id}">
+      <td>${t}<div class="small faint">${l.dur.toFixed(1)} с</div></td>
+      <td>${spk}</td>
+      <td class="en">${esc(l.en)}</td>
+      <td><span class="${cls}" data-edit="${l.id}" data-tip="${esc(tipParts.join(""))}">${esc(l.uk || "")}</span></td>
+      <td>${emoSel}${det}</td>
+      <td>${sp ? `<span class="speed ${hard ? "hard" : ""}" data-tip="${sp > 1 ? "Озвучку прискорено" : sp < 1 ? "Озвучку сповільнено" : "Природний темп"}, щоб вкластися в час оригіналу${hard ? ". Помітно на слух — варто змінити текст" : ""}">${sp.toFixed(2)}×</span>` : ""}</td>
+    </tr>`;
+  }).join("");
+  setHTML($("#j-lines"), `<table class="db lines"><colgroup><col style="width:78px"><col style="width:58px"><col style="width:34%"><col style="width:42%"><col style="width:132px"><col style="width:62px"></colgroup>
+    <thead><tr><th>Час</th><th>Актор</th><th>Оригінал</th><th>Українська</th><th>Емоція</th><th data-tip="Темп озвучки відносно природного">Темп</th></tr></thead><tbody>${rows}</tbody></table>`);
+}
+const COLOR_VAR = { "": ["var(--gray-bg)", "var(--gray)"], yellow: ["var(--yellow-bg)", "var(--yellow)"], blue: ["var(--blue-bg)", "var(--blue-t)"],
+  red: ["var(--red-bg)", "var(--red)"], purple: ["var(--purple-bg)", "var(--purple)"], green: ["var(--green-bg)", "var(--green)"], pink: ["var(--pink-bg)", "var(--pink)"] };
+const emoBg = e => COLOR_VAR[EMO[e]?.[1] ?? ""][0], emoFg = e => COLOR_VAR[EMO[e]?.[1] ?? ""][1];
+
+$("#page").addEventListener("click", async e => {
+  const pv = e.target.closest("[data-preview]");
+  if (pv) { preview(pv.dataset.preview); return; }
+  const sk = e.target.closest("[data-seek]");
+  if (sk) {
+    const vid = $("#vid");
+    if (vid) { vid.currentTime = +sk.dataset.seek; vid.play(); vid.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    return;
+  }
+  if (e.target.closest("[data-act=revoice]")) {
+    e.target.disabled = true;
+    try { await api(`/api/jobs/${S.job}/revoice`, { method: "POST" }); } catch (err) { alert("Не вдалося: " + err.message); }
+    S.stepsCollapsed = false; tick(); return;
+  }
+  const ed = e.target.closest("[data-edit]");
+  if (ed && !S.editing) startEdit(ed);
+});
+
+function startEdit(span) {
+  const id = span.dataset.edit, l = S.lines.lines.find(x => x.id === id);
+  S.editing = id; tip.classList.remove("on");
+  const td = span.parentElement;
+  td.innerHTML = `<textarea class="edit" rows="2">${esc(l.uk || "")}</textarea>
+    <div class="edit-hint"><span id="syl"></span><span>Enter — зберегти · Esc — скасувати</span></div>`;
+  const ta = $("textarea", td), hint = $("#syl", td);
+  const upd = () => { const n = syllables(ta.value), m = l.max_syllables; hint.innerHTML = m ? `<span class="${n > m ? "over" : ""}">${n} складів з ${m}, що вміщуються</span>` : `${n} складів`; };
+  upd(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  ta.addEventListener("input", upd);
+  const done = async save => {
+    if (!S.editing) return;
+    const text = ta.value.trim();
+    S.editing = null;
+    if (save && text && text !== l.uk) {
+      try { await api(`/api/jobs/${S.job}/lines/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uk: text }) }); }
+      catch (err) { alert("Не збережено: " + err.message); }
+    }
+    $("#j-lines")._html = null; await loadLines(true);
+  };
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); done(true); }
+    if (e.key === "Escape") done(false);
+  });
+  ta.addEventListener("blur", () => done(true));
+}
+
+$("#page").addEventListener("change", async e => {
+  const cs = e.target.closest("[data-cast]");
+  if (cs) {
+    try { await api(`/api/jobs/${S.job}/cast/${cs.dataset.cast}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: cs.value }) }); }
+    catch (err) { alert("Не збережено: " + err.message); }
+    await loadLines(true); return;
+  }
+  const s = e.target.closest("[data-emo]"); if (!s) return;
+  try { await api(`/api/jobs/${S.job}/lines/${s.dataset.emo}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ emotion: s.value }) }); }
+  catch (err) { alert("Не збережено: " + err.message); }
+  await loadLines(true);
+});
+
+/* ---------- logs ---------- */
+function logHTML(rows) {
+  return rows.map(r => `<span class="t">${new Date(r.ts).toLocaleTimeString("uk")}</span> <span class="${r.level}">${esc(r.msg)}</span>`).join("\n");
+}
+async function fillLog(el, key, query) {
+  if (!el) return;
+  const first = !(key in S.logsAfter);
+  const rows = await api(`/api/logs?${query}&after=${S.logsAfter[key] || 0}&limit=${first ? 400 : 200}`).catch(() => null);
+  if (!rows) return;
+  if (first) el.innerHTML = rows.length ? "" : `<span class="faint">Логів ще немає.</span>`;
+  if (!rows.length) { S.logsAfter[key] = S.logsAfter[key] || 0; return; }
+  S.logsAfter[key] = rows[rows.length - 1].id;
+  const stick = el.scrollHeight - el.clientHeight - el.scrollTop < 20;
+  if (el.querySelector(".faint") && !first) el.innerHTML = "";
+  el.insertAdjacentHTML("beforeend", (el.innerHTML ? "\n" : "") + logHTML(rows));
+  if (stick || first) el.scrollTop = el.scrollHeight;
+}
+function pollLogs() {
+  if (S.route === "job") for (const n of S.openSteps) fillLog($(`#log-${n}`), `step:${n}`, `job=${S.job}&step=${n}`);
+  if (S.route === "workers") for (const w of S.openWorkerLogs) fillLog(document.getElementById(`wlog-${w}`), `w:${w}`, `worker=${encodeURIComponent(w)}`);
+}
+
+/* ---------- new job ---------- */
+function pageNew() {
+  $("#page").innerHTML = `
+    <h1 style="margin-top:8px">Нове завдання</h1>
+    <p class="muted" style="margin:-4px 0 22px">Завантажте фрагмент фільму англійською — отримаєте українську озвучку голосами з бібліотеки.</p>
+    <form id="nf">
+      <label class="drop" id="drop"><input type="file" name="file" accept="video/*" hidden>
+        <div style="font-size:26px">⬆︎</div><div id="fname">Перетягніть відео сюди або <u>оберіть файл</u></div>
+        <div class="small faint" style="margin-top:4px">Для тестів використовується до 1 хвилини</div></label>
+      <div class="field" style="margin-top:14px;max-width:620px"><span>Назва</span><input class="input" name="name" placeholder="з назви файлу"></div>
+      <h2>Налаштування</h2>
+      <div id="n-set"></div>
+      <div class="savebar static"><span class="muted small" id="upl">Усе можна змінити й пізніше — на сторінці завдання.</span><span style="flex:1"></span>
+        <button class="btn primary" type="submit">Почати озвучку</button></div>
+    </form>`;
+  const f = $("#nf"), inp = $("input[type=file]", f), drop = $("#drop");
+  const pick = () => { if (inp.files[0]) { $("#fname").innerHTML = `<b>${esc(inp.files[0].name)}</b> · ${(inp.files[0].size / 1e6).toFixed(1)} МБ`; drop.classList.add("picked"); } };
+  inp.addEventListener("change", pick);
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); inp.files = e.dataTransfer.files; pick(); });
+  loadOptions().then(O => {
+    const vals = {};
+    O.groups.forEach(g => g.options.forEach(o => vals[o.key] = o.default));
+    S.set = { base: vals, draft: { ...vals }, el: $("#n-set"), job: false };
+    renderSettings();
+  });
+  f.addEventListener("submit", e => {
+    e.preventDefault();
+    if (!inp.files[0]) { $("#upl").textContent = "Спершу оберіть відео"; drop.classList.add("over"); return; }
+    const fd = new FormData();
+    fd.append("file", inp.files[0]);
+    fd.append("name", f.elements.name.value);
+    fd.append("settings_json", JSON.stringify(S.set.draft));
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/jobs");
+    xhr.upload.onprogress = p => $("#upl").textContent = `Завантаження ${Math.round(p.loaded / p.total * 100)}%`;
+    xhr.onload = () => { if (xhr.status < 300) { location.hash = `job=${JSON.parse(xhr.responseText).id}`; loadJobs(); } else { $("#upl").textContent = "Помилка: " + xhr.responseText; f.querySelector("button[type=submit]").disabled = false; } };
+    xhr.send(fd);
+    f.querySelector("button[type=submit]").disabled = true;
+  });
+}
+
+/* ---------- settings (job page and new job) ---------- */
+let OPT = null;
+async function loadOptions(force) { if (!OPT || force) OPT = await api("/api/options"); return OPT; }
+const glossText = v => typeof v === "string" ? v : Object.entries(v || {}).map(([a, b]) => `${a} = ${b}`).join("\n");
+const norm = (o, v) => o.type === "glossary" ? glossText(v).trim() : o.type === "number" ? +v : o.type === "bool" ? !!v : String(v ?? "");
+const optByKey = () => Object.fromEntries(OPT.groups.flatMap(g => g.options.map(o => [o.key, o])));
+
+async function paintSettings() {
+  const wrap = $("#j-set"); if (!wrap) return;
+  $("#j-set-h").classList.toggle("open", S.setOpen);
+  if (!S.setOpen) { wrap.innerHTML = ""; S.set = null; setHTML($("#j-set-count"), ""); return; }
+  await loadOptions(true);
+  const vals = await api(`/api/jobs/${S.job}/settings`);
+  S.set = { base: vals, draft: { ...vals }, el: wrap, job: true };
+  renderSettings();
+}
+
+function control(o, v) {
+  const k = `data-key="${o.key}"`;
+  if (o.type === "bool") return `<label class="switch"><input type="checkbox" ${k} ${v ? "checked" : ""}><span></span></label>`;
+  if (o.type === "select" || o.type === "voice") {
+    const ch = o.choices || [];
+    if (!ch.length) return `<span class="faint small">немає варіантів</span>`;
+    return `<select class="input" ${k}>${ch.map(([val, lab]) => `<option value="${esc(val)}" ${String(val) === String(v) ? "selected" : ""}>${esc(lab)}</option>`).join("")}</select>`;
+  }
+  if (o.type === "textarea" || o.type === "glossary")
+    return `<textarea class="input" rows="${o.type === "glossary" ? 3 : 3}" ${k} placeholder="${o.type === "glossary" ? "Johnny = Джонні" : "Наприклад: Барбара — молода жінка в шоці, розповідає брату про напад на цвинтарі"}">${esc(o.type === "glossary" ? glossText(v) : v)}</textarea>`;
+  if (o.type === "number" && o.min != null && o.max != null)
+    return `<div class="range"><input type="range" min="${o.min}" max="${o.max}" step="${o.inc || 1}" value="${v}" ${k}>
+      <span class="pill"><input type="number" min="${o.min}" max="${o.max}" step="${o.inc || 1}" value="${v}" data-num="${o.key}">${o.unit ? `<i>${esc(o.unit)}</i>` : ""}</span></div>`;
+  return `<span class="pill solo"><input type="number" step="${o.inc || 1}" ${o.min != null ? `min="${o.min}"` : ""} value="${v}" ${k}>${o.unit ? `<i>${esc(o.unit)}</i>` : ""}</span>`;
+}
+
+function renderSettings() {
+  const st = S.set; if (!st) return;
+  const devs = d => d.map(x => `<span class="tag">${esc(DEV(x))}</span>`).join("");
+  const row = o => `<div class="opt ${o.type === "textarea" || o.type === "glossary" ? "tall" : ""}" data-row="${o.key}">
+      <div class="opt-l">${esc(o.label)}<span class="hint" data-tip="${esc(o.help)}">?</span></div>
+      <div class="opt-c">${control(o, st.draft[o.key])}</div></div>`;
+  st.el.innerHTML = `<div class="setgrid">${OPT.groups.map(g => {
+    const basic = g.options.filter(o => !o.advanced), adv = g.options.filter(o => o.advanced);
+    return `<div class="setcard" data-group="${g.service}">
+      <div class="sc-head"><span class="sc-ico">${g.icon}</span><div style="flex:1;min-width:0"><div class="sc-title">${esc(g.title)}</div><div class="sc-about">${esc(g.about)}</div></div>
+        ${g.devices?.length ? `<div class="sc-dev" data-tip="На чому зараз працює цей воркер">${devs(g.devices)}</div>` : `<span class="tag" data-tip="Воркер зараз не запущений">офлайн</span>`}</div>
+      ${basic.map(row).join("")}
+      ${adv.length ? `<details class="adv"><summary class="toggle-h small"><span class="tri">▶</span>Тонке налаштування</summary>${adv.map(row).join("")}</details>` : ""}
+    </div>`;
+  }).join("")}</div>
+  ${st.job ? `<div class="savebar" id="savebar" hidden></div>` : ""}`;
+  st.el.querySelectorAll("details.adv").forEach(d => d.addEventListener("toggle", () => d.classList.toggle("open", d.open)));
+  markChanged();
+}
+
+function readInput(el) {
+  const o = optByKey()[el.dataset.key || el.dataset.num];
+  if (o.type === "bool") return el.checked;
+  if (o.type === "number") return el.value === "" ? o.default : +el.value;
+  return el.value;
+}
+
+function changedKeys() {
+  const st = S.set, ob = optByKey();
+  return Object.keys(st.draft).filter(k => ob[k] && norm(ob[k], st.draft[k]) !== norm(ob[k], st.base[k]));
+}
+
+function markChanged() {
+  const st = S.set; if (!st) return;
+  const ch = changedKeys();
+  st.el.querySelectorAll("[data-row]").forEach(r => r.classList.toggle("changed", ch.includes(r.dataset.row)));
+  st.el.querySelectorAll("[data-group]").forEach(g => g.classList.toggle("changed", !!g.querySelector(".opt.changed")));
+  if (st.job) setHTML($("#j-set-count"), ch.length ? `змінено ${ch.length}` : "");
+  const bar = $("#savebar"); if (!bar) return;
+  bar.hidden = !ch.length;
+  if (!ch.length) return;
+  const ob = optByKey(), order = S.view.steps.map(s => s.name);
+  const first = ch.map(k => ob[k].step).sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
+  const stState = S.view.steps.find(s => s.name === first)?.state;
+  const later = ["waiting", "queued"].includes(stState);
+  const est = S.view.steps.slice(order.indexOf(first)).reduce((a, s) => a + (s.est_s || 0), 0);
+  bar.innerHTML = `<span class="dot blue"></span><span>${plural(ch.length, "зміна", "зміни", "змін")} ·
+    ${later ? "застосується, коли черга дійде до етапу" : `перезапуск з етапу «${esc(STEP_UK[first])}» <span class="faint">≈ ${fmtDur(est)}</span>`}</span>
+    <span style="flex:1"></span><button class="btn ghost sm" data-set="reset">Скасувати</button>
+    <button class="btn primary sm" data-set="save">${later ? "Зберегти" : "Зберегти й перезапустити"}</button>`;
+}
+
+$("#page").addEventListener("input", e => {
+  const st = S.set; if (!st || !st.el.contains(e.target)) return;
+  const el = e.target.closest("[data-key],[data-num]"); if (!el) return;
+  const key = el.dataset.key || el.dataset.num;
+  st.draft[key] = readInput(el);
+  const row = st.el.querySelector(`[data-row="${key}"]`);  // keep slider and number box in step
+  row?.querySelectorAll("input").forEach(x => { if (x !== el && x.type !== "checkbox") x.value = st.draft[key]; });
+  markChanged();
+});
+$("#page").addEventListener("change", e => { if (S.set?.el.contains(e.target) && e.target.matches("select,input[type=checkbox]")) { const el = e.target; S.set.draft[el.dataset.key] = readInput(el); markChanged(); } });
+$("#page").addEventListener("click", async e => {
+  const b = e.target.closest("[data-set]"); if (!b) return;
+  if (b.dataset.set === "reset") { S.set.draft = { ...S.set.base }; renderSettings(); return; }
+  const changes = Object.fromEntries(changedKeys().map(k => [k, S.set.draft[k]]));
+  b.disabled = true;
+  try {
+    const r = await api(`/api/jobs/${S.job}/settings`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes, rerun: true }) });
+    S.set.base = r.settings; S.set.draft = { ...r.settings }; renderSettings();
+    if (r.requeued.length) { S.stepsCollapsed = false; S.playerKey = null; }
+    tick();
+  } catch (err) { alert("Не збережено: " + err.message); b.disabled = false; }
+});
+
+/* ---------- workers ---------- */
+function pageWorkers() {
+  $("#page").innerHTML = `<div class="page-icon">⚙️</div><h1>Воркери</h1>
+    <div class="callout"><span class="ico">💡</span><div>Важкі воркери (розділення звуку, аналіз, озвучка, покращення голосу) працюють прямо на Mac, щоб використовувати Apple GPU — Docker на macOS його не бачить.
+      У простої кожен займає ~150–200 МБ пам'яті й не навантажує процесор: моделі завантажуються лише на час етапу, і одночасно виконується тільки один важкий етап.
+      <div style="margin-top:6px"><code>dubbing/scripts/workers.sh start</code> — запустити · <code>stop</code> — зупинити · <code>status</code> — стан</div></div></div>
+    <div id="wlist"></div>`;
+}
+
+function paintWorkers() {
+  const el = $("#wlist"); if (!el) return;
+  const on = S.workers.filter(w => w.alive), off = S.workers.filter(w => !w.alive);
+  const row = w => {
+    const hw = w.hardware || {}, acc = (hw.accelerators || []).map(a => a.name).join(", ");
+    const host = hw.in_container ? "Docker" : hw.cpu_name || w.host;
+    const st = !w.alive ? ["офлайн", ""] : w.state === "busy" ? ["працює", "blue"] : ["чекає", "green"];
+    const devs = Object.entries(w.devices || {}).map(([m, d]) => `<span class="tag" data-tip="${esc(d.reason || "")}">${esc(MODEL[m] || m)} · ${esc(DEV(d.device))}</span>`).join(" ");
+    const open = S.openWorkerLogs.has(w.id);
+    return `<tr><td><b style="font-weight:500">${esc(SERVICE_UK[w.service] || w.service)}</b><div class="small faint">${esc(host)}${hw.ram_gb ? ` · ${Math.round(hw.ram_gb)} ГБ` : ""}${acc ? ` · ${esc(acc)}` : ""}</div></td>
+      <td><span class="tag ${st[1]}"><span class="dot ${st[1]} ${w.state === "busy" && w.alive ? "pulse" : ""}"></span>${st[0]}</span>
+        ${w.state === "busy" && w.current_step ? `<div class="small faint" style="margin-top:3px">${esc(STEP_UK[w.current_step] || w.current_step)}</div>` : ""}</td>
+      <td>${devs || `<span class="tag">${esc(DEV(w.primary_device) || "—")}</span>`}</td>
+      <td class="small muted">${ago(w.last_seen)}</td>
+      <td><span class="toggle-h small ${open ? "open" : ""}" data-wlog="${esc(w.id)}"><span class="tri">▶</span> Логи</span></td></tr>
+      ${open ? `<tr><td colspan="5" style="padding-top:0"><div class="logs" id="wlog-${esc(w.id)}"></div></td></tr>` : ""}`;
+  };
+  const keep = {};
+  el.querySelectorAll(".logs").forEach(l => keep[l.id] = [l.innerHTML, l.scrollTop]);
+  setHTML(el, `<table class="db"><thead><tr><th>Сервіс</th><th>Стан</th><th>Пристрій</th><th>Активність</th><th style="width:80px"></th></tr></thead>
+    <tbody>${on.map(row).join("") || `<tr><td colspan="5" class="empty">Жоден воркер не запущений</td></tr>`}</tbody></table>
+    ${off.length ? `<h2 class="${S.offlineOpen ? "open" : ""}" data-offline style="cursor:pointer;font-size:15px"><span class="tri">▶</span>Зупинені за останню добу <span class="count">${off.length}</span></h2>
+      ${S.offlineOpen ? `<table class="db"><tbody>${off.map(row).join("")}</tbody></table>` : ""}` : ""}`);
+  el.querySelectorAll(".logs").forEach(l => { const o = keep[l.id]; if (o) { l.innerHTML = o[0]; l.scrollTop = o[1]; } });
+}
+$("#page").addEventListener("click", e => {
+  const w = e.target.closest("[data-wlog]");
+  if (w) { const id = w.dataset.wlog; S.openWorkerLogs.has(id) ? S.openWorkerLogs.delete(id) : S.openWorkerLogs.add(id); delete S.logsAfter[`w:${id}`]; paintWorkers(); pollLogs(); }
+  if (e.target.closest("[data-offline]")) { S.offlineOpen = !S.offlineOpen; paintWorkers(); }
+});
+
+/* ---------- polling ---------- */
+async function loadJobs() { S.jobs = await api("/api/jobs").catch(() => S.jobs); renderSidebar(); }
+let linesKey = "";
+async function loadLines(force) {
+  if (!S.job) return;
+  const L = await api(`/api/jobs/${S.job}/lines`).catch(() => null);
+  if (!L) return;
+  const key = JSON.stringify(L);
+  if (!force && key === linesKey) return;
+  linesKey = key; S.lines = L; paintActors(); paintLines();
+}
+let busy = false;
+async function tick() {
+  if (busy) return; busy = true;
+  try {
+    const [jobs, workers] = await Promise.all([api("/api/jobs"), api("/api/workers")]);
+    S.jobs = jobs; S.workers = workers;
+    if (!S.route) render(); renderSidebar();
+    if (S.route === "job" && S.job) {
+      const prevSteps = JSON.stringify(S.view?.steps?.map(s => [s.name, s.state, s.finished_at]));
+      S.view = await api(`/api/jobs/${S.job}`);
+      const now = JSON.stringify(S.view.steps.map(s => [s.name, s.state, s.finished_at]));
+      if (now !== prevSteps || !S.lines) await loadLines();
+      paintJob();
+    } else if (S.route === "workers") paintWorkers();
+    pollLogs();
+  } catch (e) { console.warn(e); }
+  finally { busy = false; }
+}
+
+(async () => {
+  S.voices = await api("/api/voices").catch(() => ({}));
+  await loadJobs();
+  render(true);
+  setInterval(tick, 2000);
+})();
+</script>
+</body>
+</html>

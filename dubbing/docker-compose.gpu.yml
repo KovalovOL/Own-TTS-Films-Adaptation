@@ -1,0 +1,18 @@
+# Overlay for a Linux server with NVIDIA GPUs (needs the NVIDIA Container Toolkit).
+#   TORCH_INDEX=https://download.pytorch.org/whl/cu126 docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile workers up -d --build
+# Each heavy worker sees all GPUs and picks one with enough free memory itself (dubcore.hardware.choose);
+# pin a worker to one card with DUB_DEVICE=cuda:1 in its environment.
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu]
+
+services:
+  separate: *gpu
+  analyze: *gpu
+  tts: *gpu
+  enhance: *gpu

@@ -1,0 +1,5 @@
+{
+ "_doc": "Voice registry for film_dub.py. 'references': a folder of <emotion>.wav Holos references (missing emotion -> neutral.wav); 'reference': one file for every emotion. pipeline.py dataset --library adds entries.",
+ "vitovska": {"references": "samples/04-vitovska-emotion-library/references", "gender": "female"},
+ "stupka": {"reference": "samples/03-stupka-first-test/references/intimate-kryla.wav", "gender": "male"}
+}
