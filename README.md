@@ -119,8 +119,8 @@ This needs the NVIDIA Container Toolkit. The models and voices go into the regis
 The server keeps the app in `/opt/own-tts`: the code (copied by the deploy), `.env` and `models/` (yours, never in git).
 Traefik must run with the external network `traefik-public` and the entrypoint `websecure`.
 
-1. `/opt/own-tts/.env`: `OPENAI_API_KEY`, `GROQ_API_KEY`, `DUB_HOST` (domain or IP), `DUB_BASIC_AUTH` (login, from
-   `htpasswd -nB dub`, in single quotes), `DUB_DB_PASSWORD`, `DUB_S3_SECRET_KEY` (random strings). The variables are
+1. `/opt/own-tts/.env`: `OPENAI_API_KEY`, `GROQ_API_KEY`, `DUB_HOST` (the domain; default `filmtts.online`),
+   `DUB_DB_PASSWORD`, `DUB_S3_SECRET_KEY` (random strings). The variables are
    described at the top of `dubbing/docker-compose.server.yml`.
 2. `/opt/own-tts/models/`: `engines/holos/`, `engines/bandit-v2/` (as in step 4), `voices/vitovska/<emotion>.wav`,
    `voices/stupka/neutral.wav`.
@@ -138,5 +138,5 @@ Traefik must run with the external network `traefik-public` and the entrypoint `
    repository secrets: `DEPLOY_HOST` (`root@<server ip>`) and `DEPLOY_SSH_KEY` (a private key whose public half is in
    the server's `~/.ssh/authorized_keys`).
 
-With no domain, the page is at `https://<server ip>` with Traefik's self-signed certificate (the browser warns once).
-With a domain, set `DUB_HOST` and add `traefik.http.routers.dubbing.tls.certresolver=myresolver` to the web labels.
+The page is at `https://$DUB_HOST` (and `www.`), open to anyone, with a Let's Encrypt certificate from Traefik's
+`myresolver`. The domain's A record must point at the server before the deploy, or the certificate request fails.

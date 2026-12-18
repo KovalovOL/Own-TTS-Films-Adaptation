@@ -5,8 +5,7 @@
 #
 # Settings come from /opt/own-tts/.env (next to this folder, never committed):
 #   OPENAI_API_KEY, GROQ_API_KEY       localization models
-#   DUB_HOST                           host name or IP Traefik routes to this app (default: the server's IP)
-#   DUB_BASIC_AUTH                     user:hash for the login prompt (htpasswd -nB user), in single quotes
+#   DUB_HOST                           domain Traefik routes to this app (default: filmtts.online; www. also served)
 #   DUB_DB_PASSWORD, DUB_S3_SECRET_KEY internal passwords (postgres, S3), any random strings
 #   DUB_DEFAULT_<OPTION>               a different default for new jobs, e.g. DUB_DEFAULT_BED_MODE=room: without a GPU,
 #                                      Bandit takes ~13 min per minute of video on 3 EPYC cores, Demucs alone ~2.5 min
@@ -40,11 +39,9 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=traefik-public
-      - traefik.http.routers.dubbing.rule=Host(`${DUB_HOST:-167.86.126.48}`)
+      - traefik.http.routers.dubbing.rule=Host(`${DUB_HOST:-filmtts.online}`) || Host(`www.${DUB_HOST:-filmtts.online}`)
       - traefik.http.routers.dubbing.entrypoints=websecure
-      - traefik.http.routers.dubbing.tls=true
-      - traefik.http.routers.dubbing.middlewares=dubbing-auth
-      - traefik.http.middlewares.dubbing-auth.basicauth.users=${DUB_BASIC_AUTH:?set DUB_BASIC_AUTH in .env}
+      - traefik.http.routers.dubbing.tls.certresolver=myresolver
       - traefik.http.services.dubbing.loadbalancer.server.port=8000
 
   media: { <<: *logging, cpus: 2, cpu_shares: 256 }
