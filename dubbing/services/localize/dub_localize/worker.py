@@ -70,7 +70,7 @@ def step_localize(ctx: StepContext) -> str:
 def rewrite_selected(ctx: StepContext, req: dict) -> str:
     """Lines the user picked on the web page: rewrite them with the whole dialogue as context, each told whether its
     voicing was sped up (shorten) or slowed down (lengthen). Only the picked lines change."""
-    from .validate import syllables, uk_words
+    from .validate import syllables
     doc = ctx.load_json("loc/uk.json")
     report = {r["id"]: r for r in ctx.load_json("tts/report.json")}
     by_id = {l["id"]: l for l in doc["lines"]}
@@ -83,25 +83,35 @@ def rewrite_selected(ctx: StepContext, req: dict) -> str:
         llm.notify = lambda msg: ctx.progress(None, msg)
     current = {l["id"]: {"uk": l["uk"], "emotion": l["emotion"]} for l in doc["lines"]}
     ctx.progress(0.2, f"rewriting {len(ids)} picked lines with {loc.llms[0].name}: " +
-                 ", ".join(f"{i} {p[3]}" for i, p in plan.items()))
+                 ", ".join(f"{i} {p['direction']} (tempo {p['tempo']:.2f}x, {syllables(by_id[i]['uk'])} -> "
+                           f"{p['target_syllables']} syllables)" for i, p in plan.items()))
     slots = {sl["id"]: sl for sl in scene.slots()}
+    for i in ids:  # the validator uses the limit measured from the voicing (see engine.rewrite_plan)
+        slots[i] = dict(slots[i], max_syllables=plan[i]["max_syllables"])
     changed, kept = [], []
-    todo, tries = list(ids), {}
-    for rnd in range(2):  # a second round tells the model why its first answer was not taken
-        new = loc.revise(scene, current, {i: [plan[i][1]] + tries.get(i, []) for i in todo},
-                         {i: plan[i][0] for i in todo}, {i: plan[i][2] for i in todo})
+    todo, rejected = list(ids), {i: [] for i in ids}
+    for rnd in range(2):  # a second round lists the rejected variants and why
+        picks = {i: {**plan[i], **({"rejected": rejected[i]} if rejected[i] else {})} for i in todo}
+        variants = loc.rewrite(scene, current, picks)
         retry = []
         for i in todo:
-            reason, uk = judge(scene, slots[i], by_id[i], new.get(i) or {}, plan[i][3])
-            if not reason:
-                accept(scene, slots[i], by_id[i], new[i], current)
+            good, bad = [], []
+            for v in variants.get(i, []):
+                reason, uk = judge(scene, slots[i], by_id[i], v, plan[i]["direction"])
+                (bad if reason else good).append((reason, v))
+            if good:  # the variant closest to the syllable target
+                v = min(good, key=lambda g: abs(syllables(g[1]["uk"]) - plan[i]["target_syllables"]))[1]
+                accept(scene, slots[i], by_id[i], v, current)
                 changed.append(i)
-            elif rnd == 0:
-                tries[i] = [f"your previous answer «{uk}» was not accepted: {reason}"]
+                ctx.progress(None, f"{i}: «{v['uk']}» ({syllables(v['uk'])} syllables, target {plan[i]['target_syllables']})")
+                continue
+            rejected[i] += [f"«{v.get('uk', '')}»: {r}" for r, v in bad] or ["(no answer)"]
+            if rnd == 0:
                 retry.append(i)
             else:
-                kept.append({"id": i, "proposed": uk, "reason": reason})
-                ctx.progress(None, f"{i}: kept the old line, the model's «{uk}» was rejected: {reason}")
+                last = bad[0][1].get("uk", "") if bad else ""
+                kept.append({"id": i, "proposed": last, "reason": bad[0][0] if bad else "no answer"})
+                ctx.progress(None, f"{i}: kept the old line; rejected: " + "; ".join(rejected[i]))
         if not retry:
             break
         ctx.progress(0.6, f"asking again for {', '.join(retry)}")
@@ -122,6 +132,9 @@ def judge(scene, slot: dict, l: dict, n: dict, way: str) -> tuple[str, str]:
     norm = lambda t: re.sub(r"[^\w']+", " ", t.lower()).strip()
     if norm(uk) == norm(l["uk"]):
         return "the words did not change", uk
+    old_w, new_w = set(norm(l["uk"]).split()), set(norm(uk).split())
+    if len(new_w ^ old_w) < 2:
+        return "almost the same words: a real rewrite was needed", uk
     ch = scene.check(slot, uk, n.get("emotion"))
     if not ch.ok:
         return "; ".join(ch.hard), uk

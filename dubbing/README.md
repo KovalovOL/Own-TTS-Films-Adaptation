@@ -107,7 +107,10 @@ Per actor, the voice can be changed on the actor card (then "Озвучити з
 
 ## Rewriting picked lines (web page)
 Tick lines in the table and press "Переписати й переозвучити": `POST /api/jobs/{id}/rewrite` stores
-`loc/rewrite_request.json` and re-runs refit → retts → enhance → mix. refit sends the whole dialogue to the job's
-localization model with each picked line's `voiced_tempo` (natural length / slot: above 1 = was sped up → shorten,
-below 1 = slowed down → lengthen), a syllable target and the optional request text; an answer that does not change
-the words or goes the wrong way is sent back once with the reason, then the old line is kept and the page says so.
+`loc/rewrite_request.json` and re-runs refit → retts → enhance → mix. refit uses its own prompt
+(`prompts/rewrite.*.md`): an adaptation to the slot's length, not a literal translation. Each picked line carries
+`tempo` (natural length / slot, e.g. "0.66x" = had to be slowed down → longer; "1.40x" = sped up → shorter),
+the direction, current and target syllables (current / tempo) and a syllable limit measured from the voicing.
+The model gives 3 variants per line; the code takes the valid one nearest the target that really changes the words
+and goes the right way. If none does, it asks once more listing the rejected variants and why, then keeps the old
+line and the page says so. Lines off by less than a syllable are only reworded (no forced cut or padding).

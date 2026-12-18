@@ -167,6 +167,30 @@ class Localizer:
                          "issues": ch.all(), "status": "ok" if not ch.all() else "warn" if ch.ok else "needs_review"})
         return rows
 
+    def rewrite(self, scene: Scene, current: dict, picks: dict[str, dict]) -> dict[str, list[dict]]:
+        """Lines the reviewer picked: an adaptation to the slot's length, several variants each.
+        picks: id -> {tempo, direction, target_syllables, request?, rejected?}. Returns id -> [{uk, emotion}]."""
+        c = scene.common()
+        slots = {sl["id"]: sl for sl in scene.slots()}
+        rows = []
+        for i, p in picks.items():
+            sl, cur = slots[i], current.get(i, {}).get("uk", "")
+            rows.append({"id": i, "speaker": sl["speaker"], "gender": sl["gender"], "dur": sl["dur"], "en": sl["en"],
+                         "current_uk": cur, "current_syllables": syllables(cur), "tempo": f"{p['tempo']:.2f}x",
+                         "direction": p["direction"], "target_syllables": p["target_syllables"],
+                         "max_syllables": p.get("max_syllables") or sl["max_syllables"],
+                         **({"request": p["request"]} if p.get("request") else {}),
+                         **({"rejected": p["rejected"]} if p.get("rejected") else {})})
+        got = self.ask(render("rewrite.system", **c),
+                       render("rewrite.user", **c, script=scene.script(current),
+                              picked_json=json.dumps(rows, ensure_ascii=False, indent=1)),
+                       set(picks))
+        out = {}
+        for i, x in got.items():
+            vs = x.get("variants") if isinstance(x.get("variants"), list) else [x]  # tolerate a single {uk}
+            out[i] = [v for v in vs if isinstance(v, dict) and v.get("uk")]
+        return out
+
     def revise(self, scene: Scene, current: dict, problems: dict[str, list[str]],
                targets: dict[str, int] | None = None, extra: dict[str, dict] | None = None) -> dict[str, dict]:
         """Send the whole dialogue again with the current Ukrainian and the problems; get every line back."""
@@ -192,31 +216,27 @@ class Localizer:
                         set(problems), extra_ok=True)
 
 
-def rewrite_plan(line: dict, report: dict | None, note: str = "") -> tuple[int, str, dict, str]:
-    """A line the user picked to rewrite: (target syllables, problem, extra slot fields, direction).
-    The direction comes from how the voicing had to be fitted: natural length vs the slot."""
+def rewrite_plan(line: dict, report: dict | None, note: str = "") -> dict:
+    """A line the reviewer picked: tempo (natural length / slot length: >1 was sped up, <1 slowed down), the
+    direction and the syllable target that would be voiced at ~1.0x."""
     syl = syllables(line["uk"])
     slot = line["end"] - line["start"]
     r = report or {}
-    need = r["natural_s"] / slot if r.get("natural_s") else (r.get("speed") or 1) * (r.get("stretch") or 1)
-    extra = {"voiced_tempo": round(need, 2)}
-    if need > 1.08:
-        target = max(1, math.floor(syl / need))
-        problem, way = (f"too long: at natural pace it takes {r.get('natural_s', slot * need):.1f} s for a {slot:.1f} s slot, "
-                        f"so it was sped up {need:.2f}x. It has {syl} syllables now: make it about {target} "
-                        f"({syl - target} fewer) — drop or replace words, keep the meaning"), "shorter"
-    elif need < 0.92:
-        target = min(line.get("max_syllables") or 99, max(syl + 1, round(syl / need)))
-        problem, way = (f"too short: at natural pace it fills only {r.get('natural_s', slot * need):.1f} s of a {slot:.1f} s slot, "
-                        f"so it was slowed down to {need:.2f}x. It has {syl} syllables now: make it about {target} "
-                        f"({target - syl} more) — a fuller, natural phrasing of the English (e.g. render every part "
-                        f"of it, use longer synonyms), grammatical Ukrainian, no filler words"), "longer"
+    tempo = r["natural_s"] / slot if r.get("natural_s") else (r.get("speed") or 1) * (r.get("stretch") or 1)
+    # the budget from the first translation (syllables per second) is an estimate; the measured tempo says what the
+    # voice really fits into this slot, so a line that was slowed down may get longer than that budget
+    fits = round(syl / tempo) if tempo > 0 else syl
+    cap = max(line.get("max_syllables") or 1, math.ceil(fits * 1.1))
+    if fits == syl:  # off by less than a syllable (tiny lines): a better wording, not a forced cut or padding
+        direction, target = "reword", syl
+    elif tempo > 1.08:
+        direction, target = "shorter", max(1, min(syl - 1, fits))
+    elif tempo < 0.92:
+        direction, target = "longer", min(cap, max(syl + 2, fits))
     else:
-        target, problem, way = syl, "the reviewer asked for a better wording: keep about the same length", "same"
-    if note:
-        extra["user_request"] = note
-        problem += f"; reviewer's request: {note}"
-    return target, problem, extra, way
+        direction, target = "reword", syl
+    return {"tempo": round(tempo, 2), "direction": direction, "target_syllables": target, "max_syllables": cap,
+            **({"request": note} if note else {})}
 
 
 def refit_targets(loc_lines: list[dict], tts_report: list[dict], max_speed: float = 1.3) -> dict[str, tuple[int, str]]:
