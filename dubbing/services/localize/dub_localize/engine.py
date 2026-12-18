@@ -168,7 +168,7 @@ class Localizer:
         return rows
 
     def revise(self, scene: Scene, current: dict, problems: dict[str, list[str]],
-               targets: dict[str, int] | None = None) -> dict[str, dict]:
+               targets: dict[str, int] | None = None, extra: dict[str, dict] | None = None) -> dict[str, dict]:
         """Send the whole dialogue again with the current Ukrainian and the problems; get every line back."""
         c = scene.common()
         slots = []
@@ -181,6 +181,8 @@ class Localizer:
                 row["problem"] = "; ".join(problems[i])
             if targets and i in targets:
                 row["target_syllables"] = targets[i]
+            if extra and i in extra:  # e.g. voiced_tempo, user_request
+                row.update(extra[i])
             slots.append(row)
         # input: the whole dialogue; output: the "fix" slots (+ any neighbour the model changed), to keep the
         # answer short (providers cap output tokens per minute)
@@ -188,6 +190,33 @@ class Localizer:
                         render("revise.user", **c, script=scene.script(current),
                                lines_json=json.dumps(slots, ensure_ascii=False, indent=1)),
                         set(problems), extra_ok=True)
+
+
+def rewrite_plan(line: dict, report: dict | None, note: str = "") -> tuple[int, str, dict, str]:
+    """A line the user picked to rewrite: (target syllables, problem, extra slot fields, direction).
+    The direction comes from how the voicing had to be fitted: natural length vs the slot."""
+    syl = syllables(line["uk"])
+    slot = line["end"] - line["start"]
+    r = report or {}
+    need = r["natural_s"] / slot if r.get("natural_s") else (r.get("speed") or 1) * (r.get("stretch") or 1)
+    extra = {"voiced_tempo": round(need, 2)}
+    if need > 1.08:
+        target = max(1, math.floor(syl / need))
+        problem, way = (f"too long: at natural pace it takes {r.get('natural_s', slot * need):.1f} s for a {slot:.1f} s slot, "
+                        f"so it was sped up {need:.2f}x. It has {syl} syllables now: make it about {target} "
+                        f"({syl - target} fewer) — drop or replace words, keep the meaning"), "shorter"
+    elif need < 0.92:
+        target = min(line.get("max_syllables") or 99, max(syl + 1, round(syl / need)))
+        problem, way = (f"too short: at natural pace it fills only {r.get('natural_s', slot * need):.1f} s of a {slot:.1f} s slot, "
+                        f"so it was slowed down to {need:.2f}x. It has {syl} syllables now: make it about {target} "
+                        f"({target - syl} more) — a fuller, natural phrasing of the English (e.g. render every part "
+                        f"of it, use longer synonyms), grammatical Ukrainian, no filler words"), "longer"
+    else:
+        target, problem, way = syl, "the reviewer asked for a better wording: keep about the same length", "same"
+    if note:
+        extra["user_request"] = note
+        problem += f"; reviewer's request: {note}"
+    return target, problem, extra, way
 
 
 def refit_targets(loc_lines: list[dict], tts_report: list[dict], max_speed: float = 1.3) -> dict[str, tuple[int, str]]:

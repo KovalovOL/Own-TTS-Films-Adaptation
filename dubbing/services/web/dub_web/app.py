@@ -9,6 +9,8 @@
   GET  /api/jobs/{id}/lines       per-line table: English, Ukrainian, emotion, fit
   PATCH /api/jobs/{id}/lines/{line} edit one line by hand: {"uk": ..., "emotion": ...}
   POST /api/jobs/{id}/revoice     voice the edited lines again (re-runs retts -> enhance -> mix)
+  POST /api/jobs/{id}/rewrite     {"ids": [...], "note": ""}: the model rewrites these lines (whole dialogue as
+                                  context, each told if it was sped up or slowed down), then they are voiced again
   GET  /api/options               the per-job settings form: groups by worker, with choices (voices, models)
   GET  /api/jobs/{id}/settings    current values
   PATCH /api/jobs/{id}/settings   {"changes": {...}, "rerun": true} -> saves; re-runs from the first affected step
@@ -59,8 +61,18 @@ def _migrate():
 
 
 @app.get("/", response_class=HTMLResponse)
-def monitor():
-    return resources.files("dub_web").joinpath("static/index.html").read_text(encoding="utf-8")
+def page():
+    # no-cache: after an update the browser must not keep showing the old page
+    return HTMLResponse(resources.files("dub_web").joinpath("static/index.html").read_text(encoding="utf-8"),
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")
+def favicon():
+    from fastapi.responses import Response
+    return Response(resources.files("dub_web").joinpath("static/favicon.svg").read_bytes(), media_type="image/svg+xml",
+                    headers={"Cache-Control": "max-age=86400"})
 
 
 @app.get("/api/health")
@@ -168,6 +180,8 @@ def lines(job_id: str):
     loc = _json(job_id, "loc/uk.json") or {}
     rep = {r["id"]: r for r in (_json(job_id, "tts/report.json") or [])}
     by_loc = {l["id"]: l for l in loc.get("lines", [])}
+    refit = _json(job_id, "loc/refit.json") or {}
+    kept = {k["id"]: k for k in refit.get("kept", []) if isinstance(k, dict)}  # picked lines the model failed on
     rows = []
     for a in analysis.get("lines", []):
         l = by_loc.get(a["id"], {})
@@ -180,7 +194,8 @@ def lines(job_id: str):
                      "detected": a.get("emotion_auto"), "voice": l.get("voice"), "uk": l.get("uk"),
                      "uk_before_refit": l.get("uk_before_refit"), "emotion": l.get("emotion"),
                      "max_syllables": l.get("max_syllables"), "status": l.get("status"), "issues": l.get("issues"),
-                     "edited": bool(l.get("edited")), "pending": pending,
+                     "edited": bool(l.get("edited")), "voice_edited": bool(l.get("voice_edited")),
+                     "rewritten": bool(l.get("rewritten")), "rewrite_failed": kept.get(a["id"]), "pending": pending, "natural_s": t.get("natural_s") if t else None,
                      "speed": t.get("speed") if t else None, "stretch": t.get("stretch") if t else None})
     return {"speakers": analysis.get("speakers"), "cast": loc.get("cast"), "emotions": loc.get("emotions"),
             "lines": rows}
@@ -224,6 +239,27 @@ def revoice(job_id: str):
         if st.get("tts") != "done":
             raise HTTPException(409, "the lines are not voiced yet")
         return {"requeued": queue.retry(c, job_id, "retts")}
+
+
+class Rewrite(BaseModel):
+    ids: list[str]
+    note: str = ""
+
+
+@app.post("/api/jobs/{job_id}/rewrite")
+def rewrite(job_id: str, body: Rewrite):
+    """Runs the refit step again with the picked lines (loc/rewrite_request.json), then retts -> enhance -> mix."""
+    if not body.ids:
+        raise HTTPException(400, "no lines picked")
+    with db() as c:
+        st = {s["name"]: s["state"] for s in queue.steps(c, job_id)}
+        if st.get("tts") != "done":
+            raise HTTPException(409, "the lines are not voiced yet")
+        if any(st.get(n) in ("queued", "running") for n in ("refit", "retts")):
+            raise HTTPException(409, "lines are being rewritten or voiced right now")
+        storage.put_json(cfg.bucket_jobs, f"{job_id}/loc/rewrite_request.json",
+                         {"ids": body.ids, "note": body.note.strip()[:500]})
+        return {"requeued": queue.retry(c, job_id, "refit")}
 
 
 @app.get("/api/options")

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Дубляж</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
 /* One design system, modelled on Notion's dark theme: flat surfaces, hairline borders, soft colour tags. */
 :root {
@@ -226,6 +227,43 @@ select.input { appearance: none; -webkit-appearance: none; background-image: lin
 .savebar.static { position: sticky; }
 .drop.picked { border-style: solid; border-color: rgba(35,131,226,.5); }
 
+/* lines: picking, playing row */
+.selc { text-align: center; padding-left: 4px !important; padding-right: 4px !important; }
+.cb { position: relative; display: inline-block; width: 16px; height: 16px; cursor: pointer; vertical-align: middle; }
+.cb input { opacity: 0; position: absolute; inset: 0; margin: 0; cursor: pointer; }
+.cb span { position: absolute; inset: 0; border: 1.5px solid rgba(255,255,255,.3); border-radius: 3px; transition: background .1s, border-color .1s; pointer-events: none; }
+.cb:hover span { border-color: rgba(255,255,255,.55); }
+.cb input:checked + span { background: var(--blue); border-color: var(--blue); }
+.cb input:checked + span::after { content: ""; position: absolute; left: 4px; top: 0px; width: 4px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+table.lines td.selc .cb { opacity: .0; transition: opacity .1s; }
+table.lines tr:hover td.selc .cb, table.lines tr.picked td.selc .cb, table.lines th.selc .cb { opacity: 1; }
+table.lines tr.picked td { background: rgba(35,131,226,.09); }
+.tcell { cursor: pointer; }
+.tcell:hover .time { color: var(--text); background: var(--hover); }
+table.lines tr.playing td { background: rgba(218,172,84,.13); }
+table.lines tr.playing td:first-child { box-shadow: inset 3px 0 0 var(--yellow); }
+table.lines tr.playing .time { color: var(--yellow); }
+
+/* floating player */
+.vbox { position: relative; }
+.vbox.mini { position: fixed; top: 16px; right: 16px; width: 380px; z-index: 30; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 14px 40px rgba(0,0,0,.6); animation: pop .18s ease-out; }
+.mini-x { display: none; position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; z-index: 2; }
+.vbox.mini .mini-x { display: block; }
+
+/* action dock */
+#dock { position: fixed; left: calc(248px + (100vw - 248px) / 2); transform: translateX(-50%); bottom: 20px; z-index: 35; display: flex; align-items: center; gap: 10px;
+  width: min(820px, calc(100vw - 300px)); padding: 10px 12px 10px 14px; border-radius: 10px; background: #2a2a2a;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 14px 40px rgba(0,0,0,.55); }
+#dock[hidden], .savebar[hidden] { display: none; }
+#dock.pop { animation: dockin .22s ease-out; }
+@keyframes dockin { from { opacity: 0; transform: translate(-50%, 12px); } }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } }
+.dock-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+.dock-count.yellow { background: var(--yellow-bg); color: var(--yellow); }
+.dock-note { flex: 1; height: 28px; min-width: 120px; }
+#dock .bar { flex: 1; width: auto; }
+#page { padding-bottom: 140px; }
+
 /* modal (actor preview) */
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 40; }
 .modal .box { background: var(--surface); border-radius: 8px; padding: 14px; width: min(640px, 92vw); box-shadow: 0 16px 48px rgba(0,0,0,.6); }
@@ -243,6 +281,7 @@ select.input { appearance: none; -webkit-appearance: none; background-image: lin
 </aside>
 <main id="main"><div class="page" id="page"></div></main>
 <div id="tip"></div>
+<div id="dock" hidden></div>
 
 <script>
 "use strict";
@@ -294,6 +333,14 @@ function issueUk(s) {
   if (s === "empty line") return "Порожня репліка";
   return s;
 }
+function rewriteReason(r) {
+  let m;
+  if (r === "the words did not change") return "слова не змінилися";
+  if ((m = r.match(/^not shorter \((\d+) -> (\d+)/))) return `не коротше (${m[1]} → ${m[2]} складів)`;
+  if ((m = r.match(/^not longer \((\d+) -> (\d+)/))) return `не довше (${m[1]} → ${m[2]} складів)`;
+  if (r === "no answer") return "немає відповіді";
+  return r.split("; ").map(issueUk).join("; ");
+}
 const syllables = t => (String(t).match(/[аеєиіїоуюяАЕЄИІЇОУЮЯ]/g) || []).length;
 
 /* tooltip */
@@ -311,7 +358,7 @@ document.addEventListener("mouseover", e => {
 
 /* ---------- state & routing ---------- */
 const S = { route: null, job: null, jobs: [], workers: [], voices: {}, view: null, lines: null, openSteps: new Set(),
-            stepsCollapsed: null, logsAfter: {}, playerKey: null, editing: null, offlineOpen: false, openWorkerLogs: new Set() };
+            stepsCollapsed: null, logsAfter: {}, selected: new Set(), note: "", playerKey: null, editing: null, offlineOpen: false, openWorkerLogs: new Set() };
 
 function route() {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -324,9 +371,11 @@ function render(fresh) {
   const { r, job } = route();
   if (fresh || r !== S.route || job !== S.job) {
     S.route = r; S.job = job; S.view = null; S.lines = null; S.playerKey = null; S.openSteps.clear(); S.stepsCollapsed = null; S.editing = null;
-    linesKey = ""; S.set = null;
+    linesKey = ""; S.set = null; S.selected.clear(); S.note = "";
     $("#main").scrollTop = 0;
     if (r === "job") pageJob(); else if (r === "new") pageNew(); else pageWorkers();
+    document.title = r === "new" ? "Нове завдання — Дубляж" : r === "workers" ? "Воркери — Дубляж" : "Дубляж";
+    paintDock();
   }
   document.querySelectorAll(".nav[data-route]").forEach(a => a.classList.toggle("on", a.dataset.route === r));
   renderSidebar();
@@ -373,6 +422,7 @@ function paintJob() {
   const v = S.view; if (!v) return;
   const j = v.job;
   setHTML($("#j-title"), esc(j.name));
+  document.title = (j.state === "running" ? `${Math.round(v.progress * 100)}% · ` : j.state === "failed" ? "⚠ " : "") + `${j.name} — Дубляж`;
   const [label, c] = STATE[j.state] || [j.state, ""];
   const devs = [...new Set(v.steps.flatMap(s => (s.device || "").split(",").map(x => x.trim().split("=")[1]).filter(Boolean)))];
   const ready = j.state === "running" && v.remaining_s > 0 ? clock(new Date(Date.now() + v.remaining_s * 1000)) : null;
@@ -407,7 +457,8 @@ function paintResult() {
   const src = { dub: `/api/jobs/${v.job.id}/files/out/dubbed.mp4?v=${ver}`, orig: `/api/jobs/${v.job.id}/files/media/clip.mp4` };
   const el = $("#j-result");
   el._html = null;
-  el.innerHTML = `<div class="player"><video id="vid" controls preload="metadata" playsinline src="${src.dub}"></video></div>
+  el.innerHTML = `<div class="player" id="player"><div class="vbox" id="vbox"><video id="vid" controls preload="metadata" playsinline src="${src.dub}"></video>
+      <button class="mini-x" id="mini-x" data-tip="Сховати міні-плеєр">✕</button></div></div>
     <div class="player-bar"><div class="seg" id="vseg"><button class="on" data-k="dub">Дубляж</button><button data-k="orig">Оригінал</button></div>
       <span class="grow"></span><a class="btn ghost sm" href="${src.dub}" download="dubbed.mp4">⤓ Завантажити</a>
       <a class="btn ghost sm" href="/api/jobs/${v.job.id}/files/out/dialogue.wav" download>⤓ Лише голос</a></div>`;
@@ -417,6 +468,30 @@ function paintResult() {
     vid.src = src[b.dataset.k]; vid.addEventListener("loadedmetadata", () => { vid.currentTime = t; if (playing) vid.play(); }, { once: true });
     $("#vseg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
   };
+  const vid = $("#vid"), player = $("#player"), vbox = $("#vbox");
+  vid.addEventListener("timeupdate", () => highlightPlaying(vid.currentTime));
+  vid.addEventListener("seeked", () => highlightPlaying(vid.currentTime));
+  // scrolled away while playing: the video floats in a corner, so the lines can be followed against it
+  let inView = true;
+  const mini = on => {
+    if (on === vbox.classList.contains("mini")) return;
+    if (on) player.style.minHeight = player.offsetHeight + "px"; else player.style.minHeight = "";
+    vbox.classList.toggle("mini", on);
+  };
+  new IntersectionObserver(([e]) => { inView = e.isIntersecting; mini(!inView && !vid.paused); }, { threshold: 0.25 }).observe(player);
+  vid.addEventListener("play", () => mini(!inView));
+  $("#mini-x").onclick = () => { vid.pause(); mini(false); };
+}
+
+/** Marks the table row of the line being heard right now. */
+function highlightPlaying(t) {
+  const L = S.lines?.lines; if (!L) return;
+  const cur = L.find(l => t >= l.start && t < l.end);
+  const id = cur?.id || null;
+  if (id === S.playingId && document.querySelector(`tr.playing[data-line="${id}"]`)) return;
+  S.playingId = id;
+  document.querySelectorAll("#j-lines tr.playing").forEach(r => r.classList.remove("playing"));
+  if (id) document.querySelector(`#j-lines tr[data-line="${id}"]`)?.classList.add("playing");
 }
 
 function paintSteps() {
@@ -535,37 +610,97 @@ function paintLines() {
   const order = speakerOrder(), emotions = L.emotions || Object.keys(EMO);
   const verbal = L.lines.filter(l => !l.nonverbal);
   setHTML($("#j-lines-count"), plural(verbal.length, "репліка", "репліки", "реплік"));
-  const pending = L.lines.filter(l => l.pending).length;
-  const revoicing = ["tts", "retts", "enhance", "mix"].some(n => ["queued", "running"].includes(S.view?.steps.find(s => s.name === n)?.state));
-  setHTML($("#j-pending"), pending && !revoicing ? `<div class="sticky-bar"><span>✎ ${plural(pending, "репліку змінено", "репліки змінено", "реплік змінено")} — ще не озвучено.</span><span style="flex:1"></span><button class="btn primary sm" data-act="revoice">Озвучити зміни</button></div>`
-    : revoicing && S.lines.lines.some(l => l.edited || l.voice_edited) ? `<div class="sticky-bar"><span class="dot blue pulse"></span><span>Переозвучую змінені репліки…</span></div>` : "");
+  const selectable = verbal.filter(l => l.uk).map(l => l.id);
+  for (const id of [...S.selected]) if (!selectable.includes(id)) S.selected.delete(id);
+  const all = selectable.length && selectable.every(id => S.selected.has(id));
   const rows = L.lines.map(l => {
     const [bg, fg] = spkColor(l.speaker, order);
     const spk = l.speaker ? `<span class="tag" style="background:${bg};color:${fg};cursor:pointer" data-preview="${esc(l.speaker)}" data-tip="Подивитись, хто це">${esc(l.speaker)}</span>` : "";
-    const t = `<span class="time" data-seek="${l.start}" data-tip="Відтворити з цього місця">${fmtT(l.start)}</span>`;
-    if (l.nonverbal) return `<tr class="nonverbal"><td>${t}</td><td>${spk}</td><td colspan="4"><i>звук без слів — залишається оригінальним</i></td></tr>`;
+    const t = `<span class="time">${fmtT(l.start)}</span>`;
+    const tcell = `<td class="tcell" data-seek="${l.start}" data-tip="Перемотати відео на цю репліку">${t}<div class="small faint">${l.dur.toFixed(1)} с</div></td>`;
+    if (l.nonverbal) return `<tr class="nonverbal" data-line="${l.id}"><td></td>${tcell}<td>${spk}</td><td colspan="4"><i>звук без слів — залишається оригінальним</i></td></tr>`;
     const issues = (l.issues || []).map(issueUk);
     const bad = issues.length > 0 || l.status === "needs_review";
     const tipParts = [];
     if (bad) tipParts.push(`<b>Варто перевірити</b>${issues.length ? `<ul>${issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}`);
-    if (l.uk_before_refit && !l.edited) tipParts.push(`<div style="margin-top:4px" class="muted">Скорочено після озвучки. Було: «${esc(l.uk_before_refit)}»</div>`);
+    if (l.uk_before_refit && !l.edited) tipParts.push(`<div style="margin-top:4px" class="muted">${l.rewritten ? "Переписано моделлю на ваш запит" : "Скорочено після озвучки"}. Було: «${esc(l.uk_before_refit)}»</div>`);
     tipParts.push(`<div class="faint" style="margin-top:4px">Натисніть, щоб редагувати</div>`);
     const cls = ["uk", bad && !l.edited ? "issue" : "", l.pending ? "pending" : l.edited ? "edited" : ""].join(" ");
     const sp = l.speed && l.stretch ? l.speed * l.stretch : l.speed, hard = sp && (sp >= 1.35 || sp < 0.8);
     const emoSel = `<select class="tagsel" data-emo="${l.id}" style="background:${emoBg(l.emotion)};color:${emoFg(l.emotion)}">${emotions.map(e => `<option value="${e}" ${e === l.emotion ? "selected" : ""}>${esc(EMO[e]?.[0] || e)}</option>`).join("")}</select>`;
     const det = l.detected && l.detected !== l.emotion ? `<div class="small faint" style="margin-top:3px" data-tip="Емоція, яку модель почула в оригіналі">в оригіналі: ${esc(EMO[l.detected]?.[0] || l.detected)}</div>` : "";
-    return `<tr data-line="${l.id}">
-      <td>${t}<div class="small faint">${l.dur.toFixed(1)} с</div></td>
+    const on = S.selected.has(l.id);
+    return `<tr data-line="${l.id}" class="${on ? "picked" : ""}">
+      <td class="selc">${l.uk ? `<label class="cb"><input type="checkbox" data-sel="${l.id}" ${on ? "checked" : ""}><span></span></label>` : ""}</td>
+      ${tcell}
       <td>${spk}</td>
       <td class="en">${esc(l.en)}</td>
-      <td><span class="${cls}" data-edit="${l.id}" data-tip="${esc(tipParts.join(""))}">${esc(l.uk || "")}</span></td>
+      <td><span class="${cls}" data-edit="${l.id}" data-tip="${esc(tipParts.join(""))}">${esc(l.uk || "")}</span>${l.rewrite_failed ? `
+        <div class="small" style="color:var(--orange);margin-top:3px" data-tip="${esc(`Модель запропонувала «${l.rewrite_failed.proposed || "—"}», але це не вирішує проблему: ${rewriteReason(l.rewrite_failed.reason)}. Спробуйте відредагувати вручну.`)}">не вдалося переписати</div>` : ""}</td>
       <td>${emoSel}${det}</td>
       <td>${sp ? `<span class="speed ${hard ? "hard" : ""}" data-tip="${sp > 1 ? "Озвучку прискорено" : sp < 1 ? "Озвучку сповільнено" : "Природний темп"}, щоб вкластися в час оригіналу${hard ? ". Помітно на слух — варто змінити текст" : ""}">${sp.toFixed(2)}×</span>` : ""}</td>
     </tr>`;
   }).join("");
-  setHTML($("#j-lines"), `<table class="db lines"><colgroup><col style="width:78px"><col style="width:58px"><col style="width:34%"><col style="width:42%"><col style="width:132px"><col style="width:62px"></colgroup>
-    <thead><tr><th>Час</th><th>Актор</th><th>Оригінал</th><th>Українська</th><th>Емоція</th><th data-tip="Темп озвучки відносно природного">Темп</th></tr></thead><tbody>${rows}</tbody></table>`);
+  setHTML($("#j-lines"), `<table class="db lines"><colgroup><col style="width:36px"><col style="width:78px"><col style="width:58px"><col style="width:34%"><col style="width:42%"><col style="width:132px"><col style="width:62px"></colgroup>
+    <thead><tr><th class="selc"><label class="cb" data-tip="Вибрати всі репліки"><input type="checkbox" data-selall ${all ? "checked" : ""}><span></span></label></th><th>Час</th><th>Актор</th><th>Оригінал</th><th>Українська</th><th>Емоція</th><th data-tip="Темп озвучки відносно природного">Темп</th></tr></thead><tbody>${rows}</tbody></table>`);
+  if (S.playingId) { S.playingId = null; highlightPlaying($("#vid")?.currentTime ?? -1); }
+  paintDock();
 }
+
+/* ---------- action dock: picked lines / unvoiced edits / work in progress ---------- */
+function paintDock() {
+  const dock = $("#dock"); if (!dock) return;
+  const L = S.lines, v = S.view;
+  if (S.route !== "job" || !L || !v) { dock.hidden = true; return; }
+  const stOf = n => v.steps.find(s => s.name === n);
+  const busySteps = ["refit", "retts", "enhance", "mix"].filter(n => ["queued", "running"].includes(stOf(n)?.state));
+  const tts = stOf("tts")?.state === "done";
+  const pending = L.lines.filter(l => l.pending).length;
+  const n = S.selected.size;
+  let html = "";
+  if (busySteps.length && tts) {
+    const p = ["refit", "retts", "enhance", "mix"].map(stOf);
+    const frac = p.reduce((a, s) => a + (s.state === "done" ? 1 : s.state === "running" ? s.progress : 0), 0) / p.length;
+    const what = stOf("refit").state !== "done" ? "Модель переписує репліки" : "Переозвучую репліки";
+    html = `<span class="dot blue pulse"></span><span>${what}…</span><div class="bar"><i style="width:${Math.round(frac * 100)}%"></i></div>
+      <span class="faint small">${esc(STEP_UK[busySteps[0]])}</span>`;
+  } else if (n && tts) {
+    const picked = L.lines.filter(l => S.selected.has(l.id));
+    const fast = picked.filter(l => (l.speed || 1) * (l.stretch || 1) > 1.08).length, slow = picked.filter(l => (l.speed || 1) * (l.stretch || 1) < 0.92).length;
+    const hint = [fast && `${fast} скоротити`, slow && `${slow} подовжити`].filter(Boolean).join(", ");
+    html = `<span class="dock-count">${n}</span><span>${plural(n, "репліку вибрано", "репліки вибрано", "реплік вибрано")}${hint ? ` <span class="faint small" data-tip="Модель отримає весь діалог і для кожної репліки — наскільки її озвучку прискорили чи сповільнили">· ${hint}</span>` : ""}</span>
+      <input class="input dock-note" id="dock-note" placeholder="Побажання моделі (необов'язково): напр. емоційніше" value="${esc(S.note)}">
+      <button class="btn ghost sm" data-dock="clear">Зняти вибір</button>
+      <button class="btn primary sm" data-dock="rewrite">✦ Переписати й переозвучити</button>`;
+  } else if (pending && tts) {
+    html = `<span class="dock-count yellow">✎</span><span>${plural(pending, "репліку змінено", "репліки змінено", "реплік змінено")} — ще не озвучено</span>
+      <span style="flex:1"></span><button class="btn primary sm" data-dock="revoice">Озвучити зміни</button>`;
+  }
+  const was = !dock.hidden;
+  if (!html) { dock.hidden = true; dock._html = null; return; }
+  const focused = document.activeElement?.id === "dock-note";
+  setHTML(dock, html);
+  if (focused) { const i = $("#dock-note"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  dock.hidden = false;
+  if (!was) { dock.classList.remove("pop"); void dock.offsetWidth; dock.classList.add("pop"); }
+}
+
+document.addEventListener("input", e => { if (e.target.id === "dock-note") S.note = e.target.value; });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-dock]"); if (!b) return;
+  const act = b.dataset.dock;
+  if (act === "clear") { S.selected.clear(); $("#j-lines")._html = null; paintLines(); return; }
+  b.disabled = true;
+  try {
+    if (act === "revoice") await api(`/api/jobs/${S.job}/revoice`, { method: "POST" });
+    if (act === "rewrite") {
+      await api(`/api/jobs/${S.job}/rewrite`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [...S.selected], note: S.note }) });
+      S.selected.clear(); S.note = ""; $("#j-lines")._html = null;
+    }
+  } catch (err) { alert("Не вдалося: " + err.message); b.disabled = false; return; }
+  await tick(); paintLines();
+});
 const COLOR_VAR = { "": ["var(--gray-bg)", "var(--gray)"], yellow: ["var(--yellow-bg)", "var(--yellow)"], blue: ["var(--blue-bg)", "var(--blue-t)"],
   red: ["var(--red-bg)", "var(--red)"], purple: ["var(--purple-bg)", "var(--purple)"], green: ["var(--green-bg)", "var(--green)"], pink: ["var(--pink-bg)", "var(--pink)"] };
 const emoBg = e => COLOR_VAR[EMO[e]?.[1] ?? ""][0], emoFg = e => COLOR_VAR[EMO[e]?.[1] ?? ""][1];
@@ -576,7 +711,7 @@ $("#page").addEventListener("click", async e => {
   const sk = e.target.closest("[data-seek]");
   if (sk) {
     const vid = $("#vid");
-    if (vid) { vid.currentTime = +sk.dataset.seek; vid.play(); vid.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    if (vid) { vid.currentTime = +sk.dataset.seek + 0.01; vid.play(); highlightPlaying(vid.currentTime); }
     return;
   }
   if (e.target.closest("[data-act=revoice]")) {
@@ -616,6 +751,15 @@ function startEdit(span) {
 }
 
 $("#page").addEventListener("change", async e => {
+  if (e.target.matches("[data-sel]")) {
+    e.target.checked ? S.selected.add(e.target.dataset.sel) : S.selected.delete(e.target.dataset.sel);
+    $("#j-lines")._html = null; paintLines(); return;
+  }
+  if (e.target.matches("[data-selall]")) {
+    const ids = S.lines.lines.filter(l => !l.nonverbal && l.uk).map(l => l.id);
+    if (e.target.checked) ids.forEach(i => S.selected.add(i)); else S.selected.clear();
+    $("#j-lines")._html = null; paintLines(); return;
+  }
   const cs = e.target.closest("[data-cast]");
   if (cs) {
     try { await api(`/api/jobs/${S.job}/cast/${cs.dataset.cast}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: cs.value }) }); }

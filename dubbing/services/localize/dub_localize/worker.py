@@ -4,6 +4,8 @@ No torch and no GPU here: the model runs at the provider (Groq). Device checks a
 """
 from __future__ import annotations
 
+import re
+
 from dubcore.worker import StepContext, Worker
 
 from . import engine
@@ -65,7 +67,87 @@ def step_localize(ctx: StepContext) -> str:
     return f"{len(rows)} lines, {bad} need review, {len(loc.calls)} model calls"
 
 
+def rewrite_selected(ctx: StepContext, req: dict) -> str:
+    """Lines the user picked on the web page: rewrite them with the whole dialogue as context, each told whether its
+    voicing was sped up (shorten) or slowed down (lengthen). Only the picked lines change."""
+    from .validate import syllables, uk_words
+    doc = ctx.load_json("loc/uk.json")
+    report = {r["id"]: r for r in ctx.load_json("tts/report.json")}
+    by_id = {l["id"]: l for l in doc["lines"]}
+    ids = [i for i in req["ids"] if i in by_id]
+    note = (req.get("note") or "").strip()
+    plan = {i: engine.rewrite_plan(by_id[i], report.get(i), note) for i in ids}
+    scene, _ = make_scene(ctx)
+    loc = localizer(ctx)
+    for llm in loc.llms:
+        llm.notify = lambda msg: ctx.progress(None, msg)
+    current = {l["id"]: {"uk": l["uk"], "emotion": l["emotion"]} for l in doc["lines"]}
+    ctx.progress(0.2, f"rewriting {len(ids)} picked lines with {loc.llms[0].name}: " +
+                 ", ".join(f"{i} {p[3]}" for i, p in plan.items()))
+    slots = {sl["id"]: sl for sl in scene.slots()}
+    changed, kept = [], []
+    todo, tries = list(ids), {}
+    for rnd in range(2):  # a second round tells the model why its first answer was not taken
+        new = loc.revise(scene, current, {i: [plan[i][1]] + tries.get(i, []) for i in todo},
+                         {i: plan[i][0] for i in todo}, {i: plan[i][2] for i in todo})
+        retry = []
+        for i in todo:
+            reason, uk = judge(scene, slots[i], by_id[i], new.get(i) or {}, plan[i][3])
+            if not reason:
+                accept(scene, slots[i], by_id[i], new[i], current)
+                changed.append(i)
+            elif rnd == 0:
+                tries[i] = [f"your previous answer «{uk}» was not accepted: {reason}"]
+                retry.append(i)
+            else:
+                kept.append({"id": i, "proposed": uk, "reason": reason})
+                ctx.progress(None, f"{i}: kept the old line, the model's «{uk}» was rejected: {reason}")
+        if not retry:
+            break
+        ctx.progress(0.6, f"asking again for {', '.join(retry)}")
+        todo = retry
+    ctx.save_json("loc/uk.json", doc)
+    ctx.save_json("loc/refit.json", {"changed": changed, "picked": ids, "kept": kept, "calls": loc.calls})
+    ctx.save_json("loc/rewrite_request.json", {"ids": [], "done": ids, "note": note})  # consumed
+    return f"rewrote {len(changed)} of {len(ids)} picked lines" + \
+        (f"; kept {', '.join(k['id'] for k in kept)} (no valid rewrite)" if kept else "")
+
+
+def judge(scene, slot: dict, l: dict, n: dict, way: str) -> tuple[str, str]:
+    """Why a rewrite of a picked line cannot be taken ("" = take it), and the proposed text."""
+    from .validate import syllables
+    uk = (n.get("uk") or "").strip()
+    if not uk:
+        return "no answer", uk
+    norm = lambda t: re.sub(r"[^\w']+", " ", t.lower()).strip()
+    if norm(uk) == norm(l["uk"]):
+        return "the words did not change", uk
+    ch = scene.check(slot, uk, n.get("emotion"))
+    if not ch.ok:
+        return "; ".join(ch.hard), uk
+    a, b = syllables(l["uk"]), syllables(uk)
+    if way == "shorter" and b >= a:
+        return f"not shorter ({a} -> {b} syllables), it had to get shorter", uk
+    if way == "longer" and b <= a:
+        return f"not longer ({a} -> {b} syllables), it had to get longer", uk
+    return "", uk
+
+
+def accept(scene, slot: dict, l: dict, n: dict, current: dict) -> None:
+    from .validate import syllables, uk_words
+    uk = n["uk"].strip()
+    ch = scene.check(slot, uk, n.get("emotion"))
+    l.update(uk_before_refit=l["uk"], uk=uk, syllables=syllables(uk), words=uk_words(uk), issues=ch.all(),
+             status="ok" if not ch.all() else "warn", rewritten=True,
+             emotion=n.get("emotion") if n.get("emotion") in scene.emotions else l["emotion"])
+    current[l["id"]] = {"uk": uk, "emotion": l["emotion"]}
+
+
 def step_refit(ctx: StepContext) -> str:
+    if ctx.exists("loc/rewrite_request.json"):
+        req = ctx.load_json("loc/rewrite_request.json")
+        if req.get("ids"):
+            return rewrite_selected(ctx, req)
     doc = ctx.load_json("loc/uk.json")
     report = ctx.load_json("tts/report.json")
     max_speed = float(ctx.settings.get("refit_max_speed", 1.3))

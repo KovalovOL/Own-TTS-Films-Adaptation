@@ -104,3 +104,10 @@ Defined once in `dubcore/options.py`, grouped by the worker that reads them; eac
 so saving a change on a finished job re-runs from that step only (e.g. voice volume → mix, ~2 s). Choices that depend
 on the installation come from the voice registry and from the workers (`capabilities()`: the localization models).
 Per actor, the voice can be changed on the actor card (then "Озвучити зміни").
+
+## Rewriting picked lines (web page)
+Tick lines in the table and press "Переписати й переозвучити": `POST /api/jobs/{id}/rewrite` stores
+`loc/rewrite_request.json` and re-runs refit → retts → enhance → mix. refit sends the whole dialogue to the job's
+localization model with each picked line's `voiced_tempo` (natural length / slot: above 1 = was sped up → shorten,
+below 1 = slowed down → lengthen), a syllable target and the optional request text; an answer that does not change
+the words or goes the wrong way is sent back once with the reason, then the old line is kept and the page says so.
