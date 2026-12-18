@@ -1,0 +1,51 @@
+# Deploy to the server on every push to main that touches the app: copy the code over SSH, then build and restart
+# there (scripts/deploy.sh). Images are built on the server, so its BuildKit cache makes a code-only change take
+# seconds and nothing large is pushed anywhere. Secrets: DEPLOY_HOST (e.g. root@1.2.3.4), DEPLOY_SSH_KEY (private key).
+# The server keeps its own /opt/own-tts/.env and /opt/own-tts/models (never in git, never touched here).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["dubbing/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Deploy configured?
+        id: cfg
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          if [ -z "$HOST" ]; then echo "::notice::Secrets DEPLOY_HOST / DEPLOY_SSH_KEY are not set: nothing to deploy to"; fi
+          echo "ok=$([ -n "$HOST" ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ok == '1'
+
+      - name: SSH key
+        if: steps.cfg.outputs.ok == '1'
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${HOST#*@}" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Copy the code
+        if: steps.cfg.outputs.ok == '1'
+        run: |
+          rsync -az --delete --exclude .git --filter 'P /.env' --filter 'P /models/' \
+            ./ "${{ secrets.DEPLOY_HOST }}:/opt/own-tts/"
+
+      - name: Build and restart
+        if: steps.cfg.outputs.ok == '1'
+        run: ssh "${{ secrets.DEPLOY_HOST }}" /opt/own-tts/dubbing/scripts/deploy.sh

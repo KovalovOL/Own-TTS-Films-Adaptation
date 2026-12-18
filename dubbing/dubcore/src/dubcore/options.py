@@ -6,6 +6,8 @@ this list and the API validates against it. Labels and help texts are the page's
 """
 from __future__ import annotations
 
+import os
+
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -25,6 +27,14 @@ class Option:
     choices: list[tuple[str, str]] = field(default_factory=list)   # (value, label)
     dynamic: str | None = None    # choices filled at runtime: "voices:female", "voices:male", "loc_profiles"
     advanced: bool = False
+
+    def __post_init__(self):
+        # a deployment can change a default without touching code: DUB_DEFAULT_BED_MODE=room, DUB_DEFAULT_ASR=groq
+        env = os.environ.get(f"DUB_DEFAULT_{self.key.upper()}")
+        if env is not None:
+            d = self.default
+            self.default = (env.lower() in ("1", "true", "yes") if isinstance(d, bool) else
+                            type(d)(env) if isinstance(d, (int, float)) else env)
 
 
 @dataclass
@@ -46,14 +56,16 @@ GROUPS: list[Group] = [
                "Плюс — голос гучніший за фон, мінус — тихіший.", "number", 0, "mix", min=-12, max=12, inc=0.5, unit="дБ"),
     ]),
     Group("separate", "Розділення звуку", "🎚️", "Відділяє голоси акторів від музики й шумів і будує фонову доріжку.", [
-        Option("bed_mode", "Фонова доріжка", "Звідки брати фон під репліками.", "select", "hybrid", "bed", choices=[
+        Option("bed_mode", "Фонова доріжка", "Звідки брати фон під репліками. Bandit — найповільніша модель: без "
+               "відеокарти ~13 хв на хвилину відео; «Demucs + кімнатний звук» обходиться без нього.", "select", "hybrid",
+               "bed", choices=[
             ("hybrid", "Гібрид — найкраще під кожною реплікою"),
             ("bandit", "Лише Bandit — музика й ефекти, без кімнатного звуку"),
             ("room", "Лише Demucs + кімнатний звук")]),
     ]),
     Group("analyze", "Аналіз", "🔎", "Знаходить репліки, розпізнає текст, акторів і емоції.", [
-        Option("asr", "Розпізнавання мови", "Whisper на цьому комп'ютері навантажує процесор ~2–3 хв на хвилину відео; "
-               "Groq робить те саме за секунди на своєму сервері.", "select", "local", "analyze",
+        Option("asr", "Розпізнавання мови", "Whisper large-v3-turbo: на Mac — на відеокарті (~10 с на хвилину відео), на сервері без "
+               "відеокарти — ~1 хв процесора. Groq робить те саме за секунди, але аудіо діалогу йде на його сервер.", "select", "local", "analyze",
                choices=[("local", "На цьому комп'ютері"), ("groq", "Groq (швидко, без навантаження)")]),
         Option("num_speakers", "Кількість акторів", "0 — визначити автоматично. Вкажіть число, якщо автоматика "
                "помилилась (злила двох акторів в одного чи навпаки).", "number", 0, "analyze", min=0, max=8, inc=1),

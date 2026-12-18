@@ -48,7 +48,7 @@ git -C .runtime/src/bandit-v2 checkout d5563d9031e95fdaa3e5a73d5020b9a0df61adb6
 # analyze + enhance: Whisper, VAD, emotion models, speaker embeddings, Sidon (torch 2.11)
 uv venv .runtime/label --python 3.11
 uv pip install --python .runtime/label torch==2.11.0 torchaudio==2.11.0 "numpy<2" transformers==5.23.0 librosa==0.11.0 \
-    silero-vad==6.3 funasr==1.4.29 speechbrain==1.1.1 scikit-learn soundfile huggingface-hub \
+    silero-vad==6.3 funasr==1.4.29 speechbrain==1.1.1 scikit-learn soundfile huggingface-hub faster-whisper==1.2.1 mlx-whisper \
     -e dubbing/dubcore -e dubbing/services/analyze -e dubbing/services/enhance
 
 # tts: Holos (torch 2.11)
@@ -113,3 +113,30 @@ TORCH_INDEX=https://download.pytorch.org/whl/cu126 docker compose -f docker-comp
 ```
 
 This needs the NVIDIA Container Toolkit. The models and voices go into the registry as in step 4.
+
+## On a CPU-only Linux server behind Traefik (automatic deploy)
+
+The server keeps the app in `/opt/own-tts`: the code (copied by the deploy), `.env` and `models/` (yours, never in git).
+Traefik must run with the external network `traefik-public` and the entrypoint `websecure`.
+
+1. `/opt/own-tts/.env`: `OPENAI_API_KEY`, `GROQ_API_KEY`, `DUB_HOST` (domain or IP), `DUB_BASIC_AUTH` (login, from
+   `htpasswd -nB dub`, in single quotes), `DUB_DB_PASSWORD`, `DUB_S3_SECRET_KEY` (random strings). The variables are
+   described at the top of `dubbing/docker-compose.server.yml`.
+2. `/opt/own-tts/models/`: `engines/holos/`, `engines/bandit-v2/` (as in step 4), `voices/vitovska/<emotion>.wav`,
+   `voices/stupka/neutral.wav`.
+3. Build and start, then publish the models into the registry once:
+
+   ```bash
+   /opt/own-tts/dubbing/scripts/deploy.sh
+   ```
+
+   ```bash
+   cd /opt/own-tts/dubbing && docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.server.yml run --rm seed
+   ```
+
+4. Automatic deploy: `.github/workflows/deploy.yml` runs on every push to `main` that changes `dubbing/`. Add two
+   repository secrets: `DEPLOY_HOST` (`root@<server ip>`) and `DEPLOY_SSH_KEY` (a private key whose public half is in
+   the server's `~/.ssh/authorized_keys`).
+
+With no domain, the page is at `https://<server ip>` with Traefik's self-signed certificate (the browser warns once).
+With a domain, set `DUB_HOST` and add `traefik.http.routers.dubbing.tls.certresolver=myresolver` to the web labels.

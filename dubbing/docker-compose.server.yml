@@ -1,0 +1,82 @@
+# Overlay for a CPU-only Linux server behind Traefik (network `traefik-public`, entrypoint `websecure`).
+#
+#   cd /opt/own-tts/dubbing
+#   docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.server.yml --profile workers up -d --build
+#
+# Settings come from /opt/own-tts/.env (next to this folder, never committed):
+#   OPENAI_API_KEY, GROQ_API_KEY       localization models
+#   DUB_HOST                           host name or IP Traefik routes to this app (default: the server's IP)
+#   DUB_BASIC_AUTH                     user:hash for the login prompt (htpasswd -nB user), in single quotes
+#   DUB_DB_PASSWORD, DUB_S3_SECRET_KEY internal passwords (postgres, S3), any random strings
+#   DUB_DEFAULT_<OPTION>               a different default for new jobs, e.g. DUB_DEFAULT_BED_MODE=room: without a GPU,
+#                                      Bandit takes ~13 min per minute of video on 3 EPYC cores, Demucs alone ~2.5 min
+#
+# The heavy workers share the server with other sites: at most one heavy step at a time (DUB_HOST_SLOTS=1),
+# 3 of 4 cores, a memory cap and the lowest CPU priority.
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-heavy: &heavy
+  <<: *logging
+  cpus: 3
+  mem_limit: 3500m        # a container over it is stopped alone; the server itself must never run out of memory
+  cpu_shares: 256          # lower than the default 1024: other sites on the server win when they need the CPU
+
+services:
+  postgres:
+    <<: *logging
+    ports: !reset []
+  s3:
+    <<: *logging
+    ports: !reset []
+
+  web:
+    <<: *logging
+    ports: !reset []
+    networks: [default, traefik-public]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.http.routers.dubbing.rule=Host(`${DUB_HOST:-167.86.126.48}`)
+      - traefik.http.routers.dubbing.entrypoints=websecure
+      - traefik.http.routers.dubbing.tls=true
+      - traefik.http.routers.dubbing.middlewares=dubbing-auth
+      - traefik.http.middlewares.dubbing-auth.basicauth.users=${DUB_BASIC_AUTH:?set DUB_BASIC_AUTH in .env}
+      - traefik.http.services.dubbing.loadbalancer.server.port=8000
+
+  media: { <<: *logging, cpus: 2, cpu_shares: 256 }
+  localize: *logging
+
+  separate: *heavy
+  analyze:                 # Whisper, then emotion2vec large (~3.5 GB at its peak), one after another
+    <<: *heavy
+    mem_limit: 4500m
+  tts: *heavy
+  enhance: *heavy
+
+  # One-off: publish engines and voices into the model registry.
+  #   docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.server.yml run --rm seed
+  seed:
+    image: dubbing-web
+    profiles: ["seed"]
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      DUB_DATABASE_URL: postgresql://dub:${DUB_DB_PASSWORD:-dub}@postgres:5432/dub
+      DUB_STORAGE: s3
+      DUB_S3_ENDPOINT: s3:8333
+      DUB_S3_ACCESS_KEY: ${DUB_S3_ACCESS_KEY:-dub}
+      DUB_S3_SECRET_KEY: ${DUB_S3_SECRET_KEY:-dubdubdub}
+      DUB_SEED_DIR: /seed
+    volumes: ["../models:/seed:ro"]
+    depends_on:
+      s3: { condition: service_healthy }
+    command: ["python", "/src/scripts/seed_models.py"]
+
+networks:
+  traefik-public:
+    external: true

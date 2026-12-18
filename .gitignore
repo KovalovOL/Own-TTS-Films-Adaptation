@@ -57,3 +57,6 @@ dub-storage/
 .idea/
 .vscode/
 .claude/settings.local.json
+
+# model weights and voice references on a server (see README, "Server")
+/models/

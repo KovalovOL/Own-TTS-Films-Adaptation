@@ -96,6 +96,15 @@ def step_separate(ctx: StepContext) -> str:
     audio.save(ctx.path("sep/no_vocals.wav"), rest, model.samplerate)
     ctx.save("sep/vocals.wav"); ctx.save("sep/no_vocals.wav")
 
+    if ctx.settings.get("bed_mode", "hybrid") == "room":  # the bed will not use Bandit: skip the slowest model
+        return f"Demucs on {dev}; Bandit skipped (background: Demucs + room tone)"
+    return f"Demucs on {dev}, Bandit on {run_bandit(ctx, src)}"
+
+
+def run_bandit(ctx: StepContext, src) -> str:
+    """Bandit v2 stems sep/bandit/{speech,music,sfx}.wav; returns the device."""
+    import torch
+
     bandit, bdev = ctx.w.m.bandit(ctx)
     ctx.progress(0.35, f"Bandit v2 on {bdev}")
     x = audio.load(src, BANDIT_FS)
@@ -104,7 +113,7 @@ def step_separate(ctx: StepContext) -> str:
     win = np.hanning(c).astype(np.float32) + 1e-4
     acc = {s: np.zeros(len(pad), np.float32) for s in bandit.stems}
     norm = np.zeros(len(pad), np.float32)
-    starts = list(range(0, len(pad) - c + 1, h))
+    starts = list(range(h, len(pad) - c + 1, h))  # the chunk at 0 is all padding, outside the kept part
     with torch.inference_mode():
         for k, s in enumerate(starts):
             seg = torch.from_numpy(pad[s:s + c])[None, None].to(bdev)
@@ -116,7 +125,7 @@ def step_separate(ctx: StepContext) -> str:
     for st in acc:
         audio.save(ctx.path(f"sep/bandit/{st}.wav"), (acc[st] / np.maximum(norm, 1e-3))[c:c + n], BANDIT_FS)
         ctx.save(f"sep/bandit/{st}.wav")
-    return f"Demucs on {dev}, Bandit on {bdev}"
+    return bdev
 
 
 def step_bed(ctx: StepContext) -> str:
@@ -152,6 +161,17 @@ def step_bed(ctx: StepContext) -> str:
     rng = np.random.default_rng(0)
     tone = librosa.istft(tone_mag * np.exp(2j * np.pi * rng.random((S.shape[0], S.shape[1]))), hop_length=512, length=n)
     room = bed + (res * (1 - inside) + tone * inside)[None]
+    mode = ctx.settings.get("bed_mode", "hybrid")
+    if mode == "room":        # Demucs background + room tone everywhere (separate did not run Bandit)
+        audio.save(ctx.path("bed/background.wav"), room.astype(np.float32), SR)
+        ctx.save("bed/background.wav")
+        ctx.save_json("bed/report.json", {"room_tone_lines": [l["id"] for l in lines], "bandit_lines": 0})
+        return f"room bed; room tone under {len(lines)} of {len(lines)} phrases"
+    try:
+        ctx.fetch("sep/bandit/music.wav")
+    except Exception:  # separate skipped Bandit (bed_mode was "room" then): run it now
+        ctx.progress(0.5, "Bandit v2 (skipped by separate)")
+        run_bandit(ctx, ctx.fetch("media/audio.wav"))
     ctx.progress(0.6, "choosing Bandit or room tone per phrase")
 
     bb = audio.fit_length(audio.load(ctx.fetch("sep/bandit/music.wav"), SR) + audio.load(ctx.fetch("sep/bandit/sfx.wav"), SR), n)
@@ -163,11 +183,8 @@ def step_bed(ctx: StepContext) -> str:
         if audio.db(bb[a:b]) - audio.db(bs[a:b]) > -10:
             leaky[a:b] = 1
             flagged.append(l["id"])
-    mode = ctx.settings.get("bed_mode", "hybrid")
     if mode == "bandit":      # Bandit's music + effects everywhere
         leaky[:], flagged = 0, []
-    elif mode == "room":      # Demucs background + room tone everywhere
-        leaky[:], flagged = 1, [l["id"] for l in lines]
     leaky = np.convolve(leaky, np.ones(f) / f, mode="same")
     background = room * leaky[None] + np.repeat(bb[None], 2, 0) * (1 - leaky)[None]
     audio.save(ctx.path("bed/background.wav"), background.astype(np.float32), SR)

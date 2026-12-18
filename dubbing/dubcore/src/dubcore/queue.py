@@ -46,6 +46,16 @@ def _now(conn):
 
 def claim(conn, service: str, worker_id: str) -> dict | None:
     with conn.transaction():
+        # a step whose worker died on its last attempt (e.g. killed for memory) fails instead of hanging as "running"
+        dead = conn.execute(
+            f"""update steps set state='failed', finished_at=now(),
+                   error='the worker stopped (killed or crashed, e.g. out of memory) on every attempt'
+                where service=%s and state='running' and attempt >= {MAX_ATTEMPTS}
+                  and heartbeat_at < now() - interval '{STALE_S} seconds'
+                returning job_id""", (service,)).fetchall()
+        for d in dead:
+            conn.execute("update jobs set state='failed', error='a step failed: its worker stopped', updated_at=now() "
+                         "where id=%s", (d["job_id"],))
         row = conn.execute(
             f"""update steps set state='running', worker_id=%(w)s, started_at=now(), heartbeat_at=now(),
                    attempt=attempt+1, progress=0, message=null, error=null, device=null, device_kind=null

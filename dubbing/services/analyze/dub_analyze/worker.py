@@ -220,6 +220,11 @@ def _drop(ctx, what: str) -> None:
         setattr(ctx.w.m, what, None)
     import gc
     gc.collect()
+    try:  # Linux: hand freed heap back to the OS, or the next model is loaded on top of the last one's memory
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
     try:
         import torch
         if torch.backends.mps.is_available():
